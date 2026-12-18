@@ -33,7 +33,7 @@ the two distributions,
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.75\textwidth]{tsne_illustration}
+  \includegraphics[width=0.62\textwidth]{tsne_illustration}
   \caption{Similarities between points in the original space. Reproduced
     from~\cite{dobilas2021tsne}.}
   \label{fig:tsne-principle}
@@ -46,13 +46,14 @@ Our goal is to observe how the last token evolves:
 In the figures below, each point is the last token of one image, of dimension~384, reduced to two
 dimensions with a perplexity of~30. The colors show the true classes.
 
-We train the model on Midjourney with DINOv2 small, 12~LLaMA layers and 5~additional tokens. Before
-training, the weights of the decoder and the additional tokens are random, and the two classes are
-mixed (\cref{fig:tsne-before}). As training proceeds, the generated images move away from
-the real ones, and the separation is already clear after a few epochs
-(\cref{fig:tsne-training}). \Cref{fig:tsne-before} shows the test images, whereas
-\cref{fig:tsne-training} comes from another run and shows the training images. The latter thus
-describes how the model fits its training data, not how it generalizes.
+We train the model on Midjourney with DINOv2 small, 12~LLaMA layers and 5~additional tokens, and look at
+the test images. Before training, the weights of the decoder and the additional tokens are random, and
+the two classes are mixed (\cref{fig:tsne-before}). After the first epoch, the points stretch along a
+curve, with most generated images on one side, the real ones on the other and a mixed zone in between
+(\cref{fig:tsne-training}). From epoch~5, the classes form two distinct groups, connected by a narrow
+zone where they overlap. A few real images remain among the generated ones, even at epoch~15. The
+separation is therefore clear but not complete, which agrees with the accuracy of about
+\qty{92}{\percent} obtained with the same encoder and depth in \cref{sec:layers}.
 
 \begin{figure}[htbp]
   \centering
@@ -82,7 +83,7 @@ describes how the model fits its training data, not how it generalizes.
     \includegraphics[width=\textwidth]{tsne_epoch15}
     \caption{Epoch 15}
   \end{subfigure}
-  \caption{Last token of the Midjourney training images during training. Epochs are counted from~0, so
+  \caption{Last token of the Midjourney test images during training. Epochs are counted from~0, so
     the first panel already follows one pass over the data. Labels as in \cref{fig:tsne-before}.}
   \label{fig:tsne-training}
 \end{figure}
