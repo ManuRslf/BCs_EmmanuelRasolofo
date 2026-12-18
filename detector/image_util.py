@@ -12,7 +12,7 @@ from PIL import Image
 from sklearn.manifold import TSNE
 from torchvision.datasets import ImageFolder
 
-from configs import CLASS_NAMES, GENERATOR_DIRS, MERGED, NORMALIZATIONS, load_paths
+from detector.configs import CLASS_NAMES, GENERATOR_DIRS, MERGED, NORMALIZATIONS, load_paths
 
 TSNE_PERPLEXITY = 30
 TSNE_SEED = 42

@@ -9,8 +9,8 @@ import argparse
 import time
 from dataclasses import asdict, replace
 
-from configs import GENERATORS, MERGED, PRESETS, debug_config, load_paths
-from util import EXPERIMENTS, RunLogger, get_device
+from detector.configs import GENERATORS, MERGED, PRESETS, debug_config, load_paths
+from detector.util import EXPERIMENTS, RunLogger, get_device
 
 WANDB_PROJECT = 'Encoder-DecoderProject'
 

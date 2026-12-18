@@ -11,7 +11,7 @@ from pathlib import Path
 
 import kagglehub
 
-from configs import CLASS_NAMES, GENERATOR_DIRS, load_paths
+from detector.configs import CLASS_NAMES, GENERATOR_DIRS, load_paths
 
 KAGGLE_DATASET = 'yangsangtai/tiny-genimage'
 

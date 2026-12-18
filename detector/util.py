@@ -17,9 +17,9 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 from torch.utils.data import DataLoader
 from transformers import LlamaConfig
 
-from configs import AI_LABEL, CLASS_NAMES, GENERATORS, Config
-from CustomClassifier import CustomClassifier
-from image_util import build_transform, load_tinygen_image, plot_token_tsne
+from detector.configs import AI_LABEL, CLASS_NAMES, GENERATORS, Config
+from detector.CustomClassifier import CustomClassifier
+from detector.image_util import build_transform, load_tinygen_image, plot_token_tsne
 
 RESULT_FIELDS = (
     'experiment', 'train_generator', 'test_generator', 'normalization', 'dinov2_name',
