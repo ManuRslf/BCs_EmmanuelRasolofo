@@ -2,7 +2,7 @@
 
 Example::
 
-    python analysis/plot_figures.py --output report/figures --format pdf
+    python analysis/plot_figures.py --language fr
 """
 
 import argparse
@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.ticker import ScalarFormatter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RESULTS_DIR = REPO_ROOT / 'results'
@@ -25,6 +26,23 @@ CROSS_TOKENS = 10
 REPEATED_TOKENS = (0, 10, 30)
 # the run shown in the thesis; the other job of the file is discussed in the text
 DEGRADATION_JOB = 315789
+
+# french version of the labels; a label missing here is the same in both languages
+FRENCH = {
+    'Additional tokens': 'Tokens additionnels',
+    'JPEG quality': 'Qualité JPEG',
+    'LLaMA layers': 'Couches de LLaMA',
+    'Mean training loss': "Perte moyenne d'entraînement",
+    'Noise standard deviation': 'Écart-type du bruit',
+    'Precision (%)': 'Précision (%)',
+    'Recall (%)': 'Rappel (%)',
+    'Test generator': 'Générateur de test',
+    'Training generator': "Générateur d'entraînement",
+    'mean': 'moyenne',
+    '± 1 std. dev. across generators': '± 1 écart-type entre générateurs',
+    '± 1 std. dev. over 15 trainings': '± 1 écart-type sur 15 entraînements',
+    '± 1 std. dev. over 16 trainings': '± 1 écart-type sur 16 entraînements',
+}
 
 BLUE, ORANGE = '#257de0', '#f47230'
 INK, MUTED, GRID = '#191919', '#666666', '#e4e4e4'
@@ -43,6 +61,27 @@ plt.rcParams.update({
 def read(name):
     """Return the result file `name` as a data frame."""
     return pd.read_csv(RESULTS_DIR / f'{name}.csv')
+
+
+class CommaFormatter(ScalarFormatter):
+    """Tick labels with a decimal comma."""
+
+    def __call__(self, x, pos=None):
+        return super().__call__(x, pos).replace('.', ',')
+
+
+def to_french(fig):
+    """Translate the labels of `fig` and write its decimal numbers with a comma."""
+    for ax in fig.axes:
+        ax.set(xlabel=FRENCH.get(ax.get_xlabel(), ax.get_xlabel()),
+               ylabel=FRENCH.get(ax.get_ylabel(), ax.get_ylabel()))
+        for text in ax.texts:
+            text.set_text(text.get_text().replace('.', ','))
+        for text in ax.get_legend().get_texts() if ax.get_legend() else ():
+            text.set_text(FRENCH.get(text.get_text(), text.get_text()))
+        for axis in (ax.xaxis, ax.yaxis):
+            if isinstance(axis.get_major_formatter(), ScalarFormatter):
+                axis.set_major_formatter(CommaFormatter())
 
 
 def legend_above(ax):
@@ -196,20 +235,24 @@ FIGURES = {
 def main():
     """Draw the requested figures."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--output', type=Path, default=REPO_ROOT / 'report' / 'figures')
+    parser.add_argument('--language', default='en', choices=('en', 'fr'))
+    parser.add_argument('--output', type=Path, help='default: report/figures/<language>')
     parser.add_argument('--format', default='pdf', choices=('pdf', 'png', 'svg'))
     parser.add_argument('--only', nargs='+', choices=FIGURES, default=list(FIGURES))
     args = parser.parse_args()
 
-    args.output.mkdir(parents=True, exist_ok=True)
+    output = args.output or REPO_ROOT / 'report' / 'figures' / args.language
+    output.mkdir(parents=True, exist_ok=True)
     for name in args.only:
         figure = FIGURES[name]()
+        if args.language == 'fr':
+            to_french(figure)
         # a fixed creation date keeps the pdf files identical from one run to the next
         metadata = {'CreationDate': None} if args.format == 'pdf' else None
-        figure.savefig(args.output / f'{name}.{args.format}', bbox_inches='tight', dpi=200,
+        figure.savefig(output / f'{name}.{args.format}', bbox_inches='tight', dpi=200,
                        metadata=metadata)
         plt.close(figure)
-        print(args.output / f'{name}.{args.format}')
+        print(output / f'{name}.{args.format}')
 
 
 if __name__ == '__main__':

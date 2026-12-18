@@ -4,7 +4,7 @@
   \foreach \x in {-1.2,-0.6,0,0.6} \node[token] at (\x,-0.85) {};
   \foreach \x in {1.2,1.8} \node[token,fill=orange!50] at (\x,-0.85) {};
   \node[block] (n1) at (0,-2.0) {RMSNorm};
-  \node[block,below=of n1] (att) {masked self-attention\\(rotary positions)};
+  \node[block,below=of n1] (att) {\tr{masked self-attention\\(rotary positions)}{self-attention masquée\\(positions rotatives)}};
   \node[sum,below=of att] (s1) {$+$};
   \node[block,below=of s1] (n2) {RMSNorm};
   \node[block,below=of n2] (mlp) {MLP};
@@ -25,7 +25,7 @@
   \draw[flow] (n3) -- (0,-9.75);
   \node[shape label,right] at (2.9,-0.85) {$(n, 25+1+K, 768)$};
   \node[shape label,right] at (2.9,-9.95) {$(n, 25+1+K, 768)$};
-  \node[note,left] at (-2.5,-1.1) {\textbf{Tokens.} The output of DINOv2, with the [CLS] token in red, is followed by the $K$ learned tokens, in orange.};
-  \node[note,left] at (-2.5,-4.6) {\textbf{Decoder layer.} The token at position $i$ gathers information from positions $0,\dots,i$ only.};
-  \node[note,left] at (-2.5,-9.6) {\textbf{Output.} The last token (framed) has seen all the others and is sent to the classification layer.};
+  \node[note,left] at (-2.5,-1.1) {\tr{\textbf{Tokens.} The output of DINOv2, with the [CLS] token in red, is followed by the $K$ learned tokens, in orange.}{\textbf{Tokens.} La sortie de \mbox{DINOv2}, avec le token \code{[CLS]} en rouge, est suivie des $K$ tokens appris, en orange.}};
+  \node[note,left] at (-2.5,-4.6) {\tr{\textbf{Decoder layer.} The token at position $i$ gathers information from positions $0,\dots,i$ only.}{\textbf{Couche du décodeur.} Le token en position $i$ ne reçoit d'informations que des positions $0,\dots,i$.}};
+  \node[note,left] at (-2.5,-9.6) {\tr{\textbf{Output.} The last token (framed) has seen all the others and is sent to the classification layer.}{\textbf{Sortie.} Le dernier token (encadré) a vu tous les autres et entre dans la couche de classification.}};
 \end{tikzpicture}

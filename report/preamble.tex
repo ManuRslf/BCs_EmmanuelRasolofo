@@ -1,8 +1,16 @@
-\documentclass[11pt,a4paper]{article}
+% settings shared by thesis_en.tex and thesis_fr.tex, which define \ifreportfr first
+% \tr{english}{french} picks the text of a diagram
+\newcommand{\tr}[2]{\ifreportfr#2\else#1\fi}
 
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage[english]{babel}
+\ifreportfr
+  \usepackage[french]{babel}
+  \frenchsetup{StandardLists=true,SmallCapsFigTabCaptions=false}
+  \addto\captionsfrench{\def\tablename{Tableau}}
+\else
+  \usepackage[english]{babel}
+\fi
 \usepackage{lmodern}
 \usepackage{microtype}
 \usepackage[margin=2.7cm]{geometry}
@@ -18,14 +26,28 @@
 \usepackage{csquotes}
 \usepackage[backend=biber,style=numeric-comp,sorting=nyt,maxbibnames=10,giveninits=true,urldate=long]{biblatex}
 \usepackage[colorlinks=true,allcolors=blue!50!black]{hyperref}
-\usepackage[capitalise,noabbrev]{cleveref}
+\ifreportfr
+  \usepackage[french,noabbrev]{cleveref}
+  % french makes the colon active, which cleveref does not accept in label names
+  \makeatletter
+  \let\originalcref\@cref
+  \renewcommand{\@cref}[2]{\begingroup
+    \edef\next{\endgroup\noexpand\originalcref{#1}{\detokenize{#2}}}\next}
+  \makeatother
+  \crefname{table}{tableau}{tableaux}
+  \Crefname{table}{Tableau}{Tableaux}
+\else
+  \usepackage[capitalise,noabbrev]{cleveref}
+\fi
 
 \addbibresource{references.bib}
-\graphicspath{{figures/}{images/}}
-\usetikzlibrary{arrows.meta,calc,decorations.pathreplacing,positioning,shapes.geometric}
+\graphicspath{{figures/\tr{en}{fr}/}{images/}}
+% babel keeps tikz working with the active punctuation of french
+\usetikzlibrary{arrows.meta,babel,calc,decorations.pathreplacing,positioning,shapes.geometric}
 
 \hypersetup{
-  pdftitle={Detecting Synthetic Images with an Encoder-Decoder Architecture},
+  pdftitle={\tr{Detecting Synthetic Images with an Encoder-Decoder Architecture}%
+    {Détection d'images synthétiques via une architecture encodeur-décodeur}},
   pdfauthor={Emmanuel Rasolofo},
 }
 % let floats stay close to their reference instead of piling up on float pages
@@ -40,12 +62,24 @@
 \setcounter{biburlucpenalty}{8000}
 
 \sisetup{group-minimum-digits=4}
-\DeclareSIUnit[quantity-product={}]{\percent}{\%}
-\AtNextBibliography{\small}
+\ifreportfr
+  \sisetup{locale=FR}
+\else
+  \DeclareSIUnit[quantity-product={}]{\percent}{\%}
+\fi
+\AtNextBibliography{\small\raggedright}
+% most titles are in english, without a space before the punctuation
+\ifreportfr
+  \AtBeginBibliography{\NoAutoSpacing}
+\fi
 % last resort for lines ending in long file names
 \setlength{\emergencystretch}{1em}
 \captionsetup{font=small,labelfont=bf}
-\crefname{lstlisting}{Listing}{Listings}
+\ifreportfr
+  \DeclareCaptionLabelSeparator{spacedcolon}{~: }
+  \captionsetup{labelsep=spacedcolon}
+\fi
+\crefname{lstlisting}{\tr{Listing}{listing}}{\tr{Listings}{listings}}
 \Crefname{lstlisting}{Listing}{Listings}
 
 \lstset{
@@ -65,6 +99,7 @@
   commentstyle=\color{black!55}\itshape,
   stringstyle=\color{green!35!black},
   captionpos=b,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1,
 }
 
 % notation
@@ -96,25 +131,3 @@
   note/.style={align=left,font=\footnotesize,text width=43mm},
   shape label/.style={font=\footnotesize},
 }
-
-\begin{document}
-
-\input{sections/title}
-\input{sections/abstract}
-\vspace{1cm}
-\tableofcontents
-\newpage
-\input{sections/introduction}
-\input{sections/related_work}
-\input{sections/dataset}
-\input{sections/models}
-\input{sections/method}
-\input{sections/experiments}
-\input{sections/dimension_reduction}
-\input{sections/conclusion}
-\input{sections/appendix}
-
-\clearpage
-\printbibliography[heading=bibintoc]
-
-\end{document}

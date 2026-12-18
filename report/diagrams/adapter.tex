@@ -6,7 +6,7 @@
   \foreach \i in {1,...,6} \node[neuron] at (a\i) {};
   \foreach \j in {1,...,9} \node[neuron] at (b\j) {};
   \draw[decorate,decoration={brace,amplitude=5pt}] (-0.4,1.25) -- (-0.4,4.25)
-    node[midway,left=7pt,align=right,font=\small] {DINOv2 token\\(384 or 768)};
+    node[midway,left=7pt,align=right,font=\small] {\tr{DINOv2 token\\(384 or 768)}{token de DINOv2\\(384 ou 768)}};
   \draw[decorate,decoration={brace,amplitude=5pt,mirror}] (4.6,0.4) -- (4.6,5.1)
-    node[midway,right=7pt,align=left,font=\small] {token adapted\\to LLaMA\\(\code{hidden\_size})};
+    node[midway,right=7pt,align=left,font=\small] {\tr{token adapted\\to LLaMA\\}{token adapté\\à LLaMA\\}(\code{hidden\_size})};
 \end{tikzpicture}

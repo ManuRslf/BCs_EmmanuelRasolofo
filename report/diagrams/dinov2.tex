@@ -9,7 +9,7 @@
   \node[token,fill=red!25] at (-1.8,-0.85) {};
   \draw[flow] (0,-0.05) -- (0,-0.65);
   \node[block] (n1) at (0,-2.0) {LayerNorm};
-  \node[block,below=of n1] (att) {multi-head attention};
+  \node[block,below=of n1] (att) {\tr{multi-head attention}{attention multi-têtes}};
   \node[sum,below=of att] (s1) {$+$};
   \node[block,below=of s1] (n2) {LayerNorm};
   \node[block,below=of n2] (mlp) {MLP};
@@ -27,8 +27,8 @@
   \node[shape label,right] at (2.7,1.1) {$(n, 3, 70, 70)$};
   \node[shape label,right] at (2.7,-0.85) {$(n, 25+1, 768)$};
   \node[shape label,right] at (2.7,-8.45) {$(n, 25+1, 768)$};
-  \node[note,left] at (-2.5,1.1) {\textbf{Input.} A $70\times70$ RGB image is cut by a convolution of size and stride $14\times14$.};
-  \node[note,left] at (-2.5,-1.05) {\textbf{Projection.} The $5\times5=25$ patches are mapped to dimension 768, and a \code{[CLS]} token (red) is prepended.};
-  \node[note,left] at (-2.5,-4.4) {\textbf{Transformer.} The tokens go through 12 identical blocks.};
-  \node[note,left] at (-2.5,-8.2) {\textbf{Output.} The tokens form a robust representation of the input image.};
+  \node[note,left] at (-2.5,1.1) {\tr{\textbf{Input.} A $70\times70$ RGB image is cut by a convolution of size and stride $14\times14$.}{\textbf{Entrée.} Une image RGB de $70\times70$ est découpée par une convolution de taille et de pas $14\times14$.}};
+  \node[note,left] at (-2.5,-1.05) {\tr{\textbf{Projection.} The $5\times5=25$ patches are mapped to dimension 768, and a \code{[CLS]} token (red) is prepended.}{\textbf{Projection.} Les $5\times5=25$ patchs sont projetés en dimension 768, précédés d'un token \code{[CLS]} (rouge).}};
+  \node[note,left] at (-2.5,-4.4) {\tr{\textbf{Transformer.} The tokens go through 12 identical blocks.}{\textbf{Transformer.} Les tokens traversent 12 blocs identiques.}};
+  \node[note,left] at (-2.5,-8.2) {\tr{\textbf{Output.} The tokens form a robust representation of the input image.}{\textbf{Sortie.} Les tokens forment une représentation robuste de l'image.}};
 \end{tikzpicture}
