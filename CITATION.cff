@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: If you use this work, please cite the thesis.
+title: Detecting Synthetic Images with an Encoder-Decoder Architecture
+type: software
+authors:
+  - family-names: Rasolofo
+    given-names: Emmanuel
+    affiliation: University of Geneva
+repository-code: https://github.com/ManuRslf/BCs_EmmanuelRasolofo
+license: MIT
+preferred-citation:
+  type: thesis
+  thesis-type: Bachelor's thesis
+  title: Detecting Synthetic Images with an Encoder-Decoder Architecture
+  authors:
+    - family-names: Rasolofo
+      given-names: Emmanuel
+  institution:
+    name: University of Geneva
+  year: 2025
