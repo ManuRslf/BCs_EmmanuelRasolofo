@@ -7,9 +7,9 @@ This thesis proposes an architecture that decides whether an image was generated
 model. A frozen DINOv2 encoder turns the image into tokens. A LLaMA decoder trained from
 scratch reads them together with a few learnable tokens and classifies the image from its
 last output token. We measure its accuracy on seven generators, its transfer to unseen
-generators, and its behaviour on noisy and compressed images.
+generators, and its behavior on noisy and compressed images.
 
-**[Read the thesis (PDF)](report/thesis.pdf)**
+**[Read the thesis (PDF)](report/thesis_en.pdf)**
 
 ## Key results
 
@@ -31,8 +31,8 @@ tokens. One training per cell, DINOv2 base, one LLaMA layer.
 |---|---|
 | ![Accuracy per number of additional tokens](docs/figures/tokens_repeated.png) | ![Accuracy per training and test generator](docs/figures/cross_accuracy.png) |
 
-The model tolerates JPEG compression (at least 82 % from quality 30) but not strong Gaussian
-noise, where its accuracy falls to 50 %.
+The model tolerates JPEG compression (at least 82% from quality 30) but not strong Gaussian
+noise, where its accuracy falls to 50%.
 
 | Gaussian noise | JPEG compression |
 |---|---|
@@ -131,7 +131,7 @@ The figures and the report do not need a GPU:
 
 ```bash
 python analysis/plot_figures.py                        # report/figures/*.pdf from results/*.csv
-cd report && latexmk thesis.tex                        # report/build/thesis.pdf
+cd report && latexmk thesis.tex                        # English version, report/build/thesis.pdf
 ```
 
 ## Citation
