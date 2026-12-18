@@ -1,0 +1,194 @@
+\section{Pretrained models}
+\label{sec:models}
+
+\subsection{Transformers}
+\label{sec:transformers}
+
+The Transformer~\cite{vaswani2017attention} was introduced in 2017 for natural language processing.
+It later proved very effective in other domains, such as sound, images and video. The foundation
+models used in this work are all Transformers. Dosovitskiy et al.~\cite{dosovitskiy2021vit} showed
+that an image can be represented as a sequence of $16\times16$-pixel patches, much like a sequence of
+words in a text. An image of $224\times224$ pixels, for example, is cut into 196~patches, and the
+Transformer treats each of them as a token. The patch size may vary from one model to another.
+
+\subsubsection{Fundamental formulas}
+\label{sec:formulas}
+
+We recall here the operations on which both models are built~\cite{imambi2021pytorch}.
+
+\paragraph{Multi-head attention.}
+This part of the Transformer gathers information from different subspaces. Let
+$x_1,\dots,x_T\in\R^{1\times d}$ be the tokens of a sequence. Each token~$i$ has its own query, key
+and value:
+\begin{equation}
+  q_i = x_i W^Q, \qquad k_i = x_i W^K, \qquad v_i = x_i W^V, \qquad i\in\{1,\dots,T\},
+  \label{eq:qkv}
+\end{equation}
+where $W^Q$, $W^K$ and $W^V$ are learned matrices. The query $q_i$ asks which other tokens matter
+for token~$i$, the key $k_i$ describes the information that token~$i$ can provide, and the value
+$v_i$ is that information.
+
+Stacking these vectors row by row gives the matrices $Q,K,V\in\R^{T\times d_k}$, where $d_k$ is the
+dimension of the queries and keys. The first step is to compute the product
+$QK^\top\in\R^{T\times T}$, whose entry $(i,j)$ compares what token~$i$ is looking for with what
+token~$j$ can provide. The product is divided by $\sqrt{d_k}$ to prevent the softmax from saturating.
+Since our decoder is causal, the entries above the diagonal are then replaced with $-\infty$, so that
+a token only receives information from itself and from its predecessors. For $T=4$, the softmax, which
+is applied to each row, gives
+\begin{equation}
+  A = \softmax
+  \begin{pmatrix}
+    \cdot & -\infty & -\infty & -\infty\\
+    \cdot & \cdot & -\infty & -\infty\\
+    \cdot & \cdot & \cdot & -\infty\\
+    \cdot & \cdot & \cdot & \cdot
+  \end{pmatrix}
+  =
+  \begin{pmatrix}
+    \cdot & 0 & 0 & 0\\
+    \cdot & \cdot & 0 & 0\\
+    \cdot & \cdot & \cdot & 0\\
+    \cdot & \cdot & \cdot & \cdot
+  \end{pmatrix},
+  \label{eq:causal-mask}
+\end{equation}
+where the dots stand for the finite entries of $QK^\top/\sqrt{d_k}$ on the left and for attention
+weights on the right. The weights finally multiply the matrix~$V$, which holds a summary of each
+token suited to the attention mechanism. Without the mask, the whole operation reads
+\begin{equation}
+  \Attention(Q,K,V) = \softmax\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V.
+  \label{eq:attention}
+\end{equation}
+Multi-head attention repeats it $h$ times in parallel. With $X\in\R^{T\times d}$ the matrix of
+tokens,
+\begin{equation}
+  \begin{aligned}
+    \MultiHead(X) &= \Concat(\head_1,\dots,\head_h)\,W^O,\\
+    \head_i &= \Attention(XW_i^Q, XW_i^K, XW_i^V).
+  \end{aligned}
+  \label{eq:multihead}
+\end{equation}
+Each head has its own learned matrices and captures a different context around the tokens. After the
+concatenation, the learned matrix $W^O$ combines the information coming from these points of view.
+
+\paragraph{LayerNorm.}
+LayerNorm normalizes an activation vector~$x$ by subtracting its mean and dividing by its standard
+deviation:
+\begin{equation}
+  y = \frac{x-\E[x]}{\sqrt{\Var[x]+\epsilon}}\,\gamma+\beta,
+  \label{eq:layernorm}
+\end{equation}
+where the small scalar~$\epsilon$ avoids a division by zero, the learned vector~$\gamma$ restores a
+suitable variance, and the learned vector~$\beta$ shifts the distribution towards another mean.
+
+\paragraph{RMSNorm.}
+RMSNorm divides the vector by its root mean square. Up to the learned scaling, this keeps the
+direction of the vector while reducing large magnitudes:
+\begin{equation}
+  y_i = \frac{x_i}{\RMS(x)}\,\gamma_i, \qquad
+  \RMS(x) = \sqrt{\epsilon+\frac{1}{n}\sum_{i=1}^{n}x_i^2},
+  \label{eq:rmsnorm}
+\end{equation}
+where $\epsilon$ and $\gamma$ play the same role as in LayerNorm. DINOv2 uses LayerNorm and LLaMA uses
+RMSNorm.
+
+\subsection{Encoder: DINOv2}
+\label{sec:dinov2}
+
+DINOv2 belongs to a family of foundation models developed by Meta~\cite{meta2025}. It is a strong
+vision model for feature extraction, trained by self-supervision on a large set of images. We use it
+as an encoder whose output is passed to LLaMA. An input image is cut into patches, which then go
+through the 12~Transformer layers of DINOv2.
+
+\subsubsection{Input}
+\label{sec:input}
+
+The base version of DINOv2 serves as the reference in what follows. Before it enters DINOv2, the
+image is resized, converted to a tensor and normalized with \code{transforms.Compose} from PyTorch:
+
+\begin{lstlisting}
+transforms.Compose([
+    transforms.Resize((224, 224)),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
+])
+\end{lstlisting}
+
+An RGB image becomes a tensor of shape $(3,224,224)$, where 3 is the number of channels. The
+values are converted to floating point, centred around zero and scaled. The listing uses the
+ImageNet means and standard deviations, as do the experiments on the learning rate
+(\cref{fig:lr}), on the number of layers (\cref{fig:layers}) and on image degradation
+(\cref{fig:degradation}). The other experiments, which were run earlier, use a mean and a standard
+deviation of 0.5 for every channel.
+
+\subsubsection{Projection}
+\label{sec:projection}
+
+The layer \code{torch.nn.Conv2d} turns the image into tokens. Although it is called a convolution, it
+computes a cross-correlation, since the kernel is not flipped. This version is simpler to compute and
+better suited to learning patterns in an image. The kernels are weights learned during
+training.\footnote{In our model, DINOv2 is frozen: its weights no longer change.}
+
+DINOv2 applies a filter of $14\times14$ pixels with a stride of 14~pixels, and projects each window
+into a space of dimension~768:
+\begin{lstlisting}
+Conv2d(3, 768, kernel_size=(14, 14), stride=(14, 14))
+\end{lstlisting}
+Each kernel multiplies the current window element by element and sums the result, so that a window of
+shape $(3,14,14)$ becomes a vector of dimension~768 (\cref{fig:kernel}). An image of
+$224\times224$~pixels gives $16\times16=256$ such vectors. A class token is then added at the start
+of the sequence, and captures a global representation of the image.
+
+\begin{figure}[htbp]
+  \centering
+  \input{diagrams/kernel}
+  \caption{Projection of the image windows into tokens.}
+  \label{fig:kernel}
+\end{figure}
+
+\subsubsection{DINOv2 layers}
+\label{sec:dinov2-layers}
+
+DINOv2 stacks 12~Transformer layers of identical structure (\cref{fig:dinov2}). In each of them, the
+tokens exchange information through the matrices $Q$, $K$ and~$V$ and through the other trained
+parameters.
+
+\begin{figure}[htbp]
+  \centering
+  \input{diagrams/dinov2}
+  \caption{Architecture of DINOv2, illustrated on $n$ images of $70\times70$ pixels.}
+  \label{fig:dinov2}
+\end{figure}
+
+\FloatBarrier
+\subsection{Decoder: LLaMA}
+\label{sec:llama}
+
+In our model, LLaMA interprets the features extracted by DINOv2. Unlike DINOv2, it is not used in its
+pretrained version: its weights are learned during training. \Cref{fig:llama} shows its general
+architecture. The model receives the tokens produced by DINOv2, followed by additional tokens that
+are learned. These intermediate tokens give the model room for a longer and deeper reflection, whose
+conclusion is read from the last token. That token is then used for the classification. Since the
+task is a classification and no text is generated, the language-modelling head, which predicts the
+next word, is removed.
+
+LLaMA has several hyperparameters, and we only vary two of them: the number of hidden layers
+(\code{num\_hidden\_layers}) and their size (\code{hidden\_size}). The others keep the default values
+of \code{LlamaConfig}, in particular 32~attention heads and a feed-forward width of \num{11008}. When
+the tokens of DINOv2 do not have the dimension expected by LLaMA, a linear layer maps one to the
+other (\cref{fig:adapter}). This layer makes the model more complex and can slow down its
+convergence, so the number of epochs must be chosen with care.
+
+\begin{figure}[htbp]
+  \centering
+  \input{diagrams/adapter}
+  \caption{Linear layer between DINOv2 and LLaMA.}
+  \label{fig:adapter}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \input{diagrams/llama}
+  \caption{Architecture of LLaMA, illustrated on the output of \cref{fig:dinov2}.}
+  \label{fig:llama}
+\end{figure}

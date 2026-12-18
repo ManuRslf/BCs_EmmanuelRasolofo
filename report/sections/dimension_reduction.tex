@@ -1,0 +1,88 @@
+\section{Dimension reduction}
+\label{sec:dimension-reduction}
+
+\subsection{t-SNE}
+\label{sec:tsne}
+
+t-SNE~\cite{vandermaaten2008tsne,wikipedia2022tsne} is a dimension-reduction method. It projects data
+from a high-dimensional space into a low-dimensional one while preserving the similarities between
+points. It first turns the Euclidean distances between the $n$ input points $x_i$ into conditional
+probabilities that express their similarity, then symmetrizes them:
+\begin{equation}
+  p_{j|i}=\frac{\exp\!\left(-\lVert x_i-x_j\rVert^2/2\sigma_i^2\right)}
+               {\sum_{k\neq i}\exp\!\left(-\lVert x_i-x_k\rVert^2/2\sigma_i^2\right)},
+  \qquad
+  p_{ij}=\frac{p_{j|i}+p_{i|j}}{2n},
+  \label{eq:tsne-p}
+\end{equation}
+where $\sigma_i$ is the bandwidth chosen for point~$i$. A similar distribution is then defined
+between the projected points $y_i$ of the reduced space, with a Student t-distribution in place of
+the Gaussian:
+\begin{equation}
+  q_{ij}=\frac{\left(1+\lVert y_i-y_j\rVert^2\right)^{-1}}
+              {\sum_{k\neq l}\left(1+\lVert y_k-y_l\rVert^2\right)^{-1}}.
+  \label{eq:tsne-q}
+\end{equation}
+The positions of the projected points are found by minimizing the Kullback-Leibler divergence between
+the two distributions,
+\begin{equation}
+  \KL(P\,\Vert\,Q)=\sum_{i\neq j}p_{ij}\log\frac{p_{ij}}{q_{ij}}.
+  \label{eq:tsne-kl}
+\end{equation}
+\Cref{fig:tsne-principle} illustrates how distances are turned into similarities.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.75\textwidth]{tsne_illustration}
+  \caption{Similarities between points in the original space. Reproduced
+    from~\cite{tsne2025illustration}.}
+  \label{fig:tsne-principle}
+\end{figure}
+
+Our goal is to observe how the last token evolves:
+\begin{center}
+  \input{diagrams/last_token}
+\end{center}
+In the figures below, each point is the last token of one image, of dimension~384, reduced to two
+dimensions.
+
+We train the model on Midjourney with DINOv2 small, 12~LLaMA layers and 5~additional tokens. Before
+training, the weights of the decoder and the additional tokens are random, and the two classes are
+mixed (\cref{fig:tsne-before}). As training proceeds, the images that the model perceives as generated
+move away from the others, and the separation is already clear after a few epochs
+(\cref{fig:tsne-training}). \Cref{fig:tsne-before} shows the test images, whereas
+\cref{fig:tsne-training} comes from another run and shows the training images. The latter thus
+describes how the model fits its training data, not how it generalizes.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.55\textwidth]{tsne_before}
+  \caption{Last token of the Midjourney test images before training. Label~0 denotes generated images
+    and label~1 real ones.}
+  \label{fig:tsne-before}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{tsne_epoch00}
+    \caption{Epoch 0}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{tsne_epoch05}
+    \caption{Epoch 5}
+  \end{subfigure}
+
+  \medskip
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{tsne_epoch10}
+    \caption{Epoch 10}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{tsne_epoch15}
+    \caption{Epoch 15}
+  \end{subfigure}
+  \caption{Last token of the Midjourney training images during training. Epochs are counted from~0, so
+    the first panel already follows one pass over the data. Labels as in \cref{fig:tsne-before}.}
+  \label{fig:tsne-training}
+\end{figure}

@@ -1,0 +1,27 @@
+% LLaMA decoder on the tokens of a 70 x 70 image
+\begin{tikzpicture}[node distance=4.5mm]
+  \foreach \x in {-1.8,-1.2,...,1.8} \node[token] at (\x,-0.85) {};
+  \node[block] (n1) at (0,-2.0) {RMSNorm};
+  \node[block,below=of n1] (att) {masked self-attention\\(rotary positions)};
+  \node[sum,below=of att] (s1) {$+$};
+  \node[block,below=of s1] (n2) {RMSNorm};
+  \node[block,below=of n2] (mlp) {MLP};
+  \node[sum,below=of mlp] (s2) {$+$};
+  \draw[flow] (0,-1.05) -- (n1);
+  \draw[flow] (n1) -- (att); \draw[flow] (att) -- (s1); \draw[flow] (s1) -- (n2);
+  \draw[flow] (n2) -- (mlp); \draw[flow] (mlp) -- (s2);
+  \draw[flow] (0,-1.4) -- (2.4,-1.4) |- (s1);
+  \draw[flow] ($(s1.south)!0.4!(n2.north)$) -| (2.4,-7.2) |- (s2);
+  \draw[layer] (-2.2,-1.25) rectangle (2.7,-8.1);
+  \node[font=\small] at (-1.75,-7.8) {$N\times$};
+  \node[block] (n3) at (0,-8.85) {RMSNorm};
+  \draw[flow] (s2) -- (n3);
+  \foreach \x in {-1.8,-1.2,...,1.8} \node[token] at (\x,-9.95) {};
+  \node[token,fill=orange!50] at (1.8,-9.95) {};
+  \draw[flow] (n3) -- (0,-9.75);
+  \node[shape label,right] at (2.9,-0.85) {$(n, 25+1, 768)$};
+  \node[shape label,right] at (2.9,-9.95) {$(n, 25+1, 768)$};
+  \node[note,left] at (-2.5,-1.1) {\textbf{Tokens.} They come from DINOv2 and carry the information from which the class is deduced.};
+  \node[note,left] at (-2.5,-4.6) {\textbf{Decoder layer.} The token at position $i$ gathers information from positions $0,\dots,i$ only.};
+  \node[note,left] at (-2.5,-9.6) {\textbf{Output.} The last token (orange) has seen all the others and is sent to the classification layer.};
+\end{tikzpicture}

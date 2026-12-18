@@ -1,0 +1,394 @@
+\section{Experiments and results}
+\label{sec:experiments}
+
+The computations were carried out at the University of Geneva on the HPC cluster
+Bamboo~\cite{unige2024hpc}, with \qty{32}{GB} of RAM and 4~CPU cores. Simple trainings used an RTX~3090
+GPU, and those that needed more resources used an A100. Some metrics were logged with Weights \&
+Biases~\cite{biewald2020wandb}.
+
+\paragraph{Learning-rate schedule.}
+The scheduler \code{CosineAnnealingLR} lowers the learning rate during training: slowly at first,
+faster halfway through, then slowly again towards the end. This helps the model to settle and
+converge. The learning rate at step~$t$ is
+\begin{equation}
+  \eta_t = \eta_{\min}+\frac{1}{2}(\eta_{\max}-\eta_{\min})
+           \left(1+\cos\!\left(\frac{t}{T_{\max}}\,\pi\right)\right),
+  \label{eq:cosine}
+\end{equation}
+where $\eta_{\max}$ is the initial learning rate, $\eta_{\min}$ the final one and $T_{\max}$ the
+length of the decay. We update the rate after every mini-batch and take
+$T_{\max}=N_{\text{epochs}}\times N_{\text{mini-batches}}$ and $\eta_{\min}=0$.
+
+\Cref{fig:lr} compares this schedule with a constant learning rate. With a constant rate, the loss
+oscillates and falls only slowly from about the fifth epoch. With annealing, it keeps falling and reaches the order of
+$10^{-5}$. The two trainings also differ in their optimizer, Adam for the constant rate and AdamW for
+the annealed one, so the schedule may not explain the whole gap.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{lr_schedule}
+  \caption{Training loss with a constant and with a cosine-annealed learning rate (Wukong, DINOv2
+    small, 12~LLaMA layers, 16~additional tokens, batch size~16).}
+  \label{fig:lr}
+\end{figure}
+
+\subsection{Univariate analyses}
+\label{sec:univariate}
+
+\subsubsection{Tokens}
+\label{sec:tokens}
+
+The first experiment studies how the accuracy evolves with the number of additional tokens. The aim
+is to assess whether adding tokens helps the model to reason about the test images. Each generator is
+trained once per number of tokens, with the hyperparameters of \cref{tab:tokens-setup}. The results
+are very satisfactory: the mean accuracy ranges from \qty{89.4}{\percent} for Midjourney to
+\qty{99.2}{\percent} for ADM (\cref{tab:tokens}). Overall, the accuracy rises slightly with the number
+of tokens, from \qty{93.9}{\percent} to \qty{94.7}{\percent} on average (\cref{fig:tokens}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparameters of the first token experiment.}
+  \label{tab:tokens-setup}
+  \begin{tabular}{lr}
+    \toprule
+    Hyperparameter & Value\\
+    \midrule
+    Image size & $224\times224$\\
+    Additional tokens & 0, 10, 30, 50\\
+    Learning rate & \num{4e-4} (cosine annealing)\\
+    Batch size & 128\\
+    DINOv2 model & base\\
+    LLaMA layers & 1\\
+    LLaMA hidden size & 768\\
+    Epochs & 30\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Accuracy (\%) per generator and number of additional tokens, one training per cell.}
+  \label{tab:tokens}
+  \begin{tabular}{l *{4}{S[table-format=2.1]} S[table-format=2.1]}
+    \toprule
+    & \multicolumn{4}{c}{Additional tokens} & \\
+    \cmidrule(lr){2-5}
+    Generator & {0} & {10} & {30} & {50} & {Mean}\\
+    \midrule
+    BigGAN     & 99.0 & 98.9 & 99.2 & 99.1 & 99.1\\
+    VQDM       & 97.9 & 97.9 & 98.6 & 98.2 & 98.2\\
+    SD v1.5    & 88.6 & 90.8 & 89.7 & 89.5 & 89.7\\
+    Wukong     & 90.3 & 89.9 & 90.3 & 90.2 & 90.2\\
+    ADM        & 99.2 & 99.1 & 98.9 & 99.4 & 99.2\\
+    GLIDE      & 93.8 & 94.8 & 95.7 & 94.8 & 94.8\\
+    Midjourney & 88.5 & 89.4 & 88.1 & 91.7 & 89.4\\
+    \midrule
+    Mean       & 93.9 & 94.4 & 94.4 & 94.7 & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{tokens}
+  \caption{Accuracy averaged over the seven generators, per number of additional tokens. The band
+    shows the spread between generators.}
+  \label{fig:tokens}
+\end{figure}
+
+We now focus on Midjourney, with the hyperparameters of \cref{tab:tokens-repeated-setup}. For each
+number of tokens, we train 15~models and average their accuracies. We deliberately use a weaker
+encoder, so that LLaMA has to reason as well as it can from the tokens. The additional tokens clearly
+improve the performance of the model: the mean accuracy rises from \qty{89.6}{\percent} without them
+to \qty{90.7}{\percent} with 10~tokens and \qty{91.1}{\percent} with 30~tokens, for standard
+deviations below \qty{0.8}{\percent} (\cref{fig:tokens-repeated}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparameters of the repeated token experiment.}
+  \label{tab:tokens-repeated-setup}
+  \begin{tabular}{lr}
+    \toprule
+    Hyperparameter & Value\\
+    \midrule
+    Dataset & Midjourney\\
+    Image size & $224\times224$\\
+    Additional tokens & 0, 10, 30\\
+    Learning rate & \num{4e-4} (cosine annealing)\\
+    Batch size & 128\\
+    DINOv2 model & small\\
+    LLaMA layers & 2\\
+    LLaMA hidden size & 384\\
+    Epochs & 30\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{tokens_repeated}
+  \caption{Accuracy on Midjourney over 15~trainings, per number of additional tokens. Each dot is one
+    training.}
+  \label{fig:tokens-repeated}
+\end{figure}
+
+\FloatBarrier
+\subsubsection{Size of LLaMA}
+\label{sec:layers}
+
+We now vary the number of hidden layers of LLaMA, with the hyperparameters of
+\cref{tab:layers-setup}. These layers progressively strengthen the interactions between the tokens,
+which leads to more general information at the output. \Cref{fig:layers} gives the mean accuracy over
+16~trainings. It increases from \qty{91.2}{\percent} with one layer to \qty{91.9}{\percent} with six
+and \qty{92.0}{\percent} with twelve, then falls to \qty{91.6}{\percent} with sixteen. This last drop
+could be a first sign of overfitting, the model memorizing the training data. It is however smaller
+than the standard deviation between trainings, which lies between \qty{0.6}{\percent} and
+\qty{0.8}{\percent}, so this experiment does not establish it.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparameters of the experiment on the number of layers.}
+  \label{tab:layers-setup}
+  \begin{tabular}{lr}
+    \toprule
+    Hyperparameter & Value\\
+    \midrule
+    Dataset & Midjourney\\
+    Image size & $224\times224$\\
+    Additional tokens & 10\\
+    Learning rate & \num{4e-4} (cosine annealing)\\
+    Batch size & 16\\
+    DINOv2 model & small\\
+    LLaMA layers & 1, 6, 12, 16\\
+    LLaMA hidden size & 384\\
+    Epochs & 20\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{num_layers}
+  \caption{Accuracy on Midjourney over 16~trainings, per number of LLaMA layers. Each dot is one
+    training.}
+  \label{fig:layers}
+\end{figure}
+
+\FloatBarrier
+\subsection{Cross-generator image classification}
+\label{sec:cross-generator}
+
+This section evaluates models trained on one generator when they face images from another one. Some
+pairs transfer well. Trained on SD~v1.5 and tested on Wukong, the model reaches a recall of
+\qty{81}{\percent}, a precision of \qty{88}{\percent} and an accuracy of \qty{85}{\percent}
+(\cref{fig:recall,fig:precision}).
+
+\subsubsection{Definitions}
+\label{sec:definitions}
+
+Generated images are the positive class. We write $\TP$, $\TN$, $\FP$ and $\FN$ for the numbers of
+true positives, true negatives, false positives and false negatives.
+
+\paragraph{Accuracy.} The proportion of correct predictions over all the data:
+\begin{equation}
+  \text{accuracy}=\frac{\TP+\TN}{\TP+\TN+\FP+\FN}.
+\end{equation}
+
+\paragraph{Recall.} The proportion of true positives among the actual positives:
+\begin{equation}
+  \text{recall}=\frac{\TP}{\TP+\FN}.
+\end{equation}
+It answers the question: \emph{among the images that were really generated by an AI, how many did the
+model detect?} A recall close to~0 means that the model classified many generated images as real.
+
+\paragraph{Precision.} The proportion of true positives among the positive predictions:
+\begin{equation}
+  \text{precision}=\frac{\TP}{\TP+\FP}.
+\end{equation}
+It answers the question: \emph{among the images that the model considered generated, how many really
+were?} A precision close to~0 means that the images flagged as generated were mostly real.
+
+\paragraph{F1-score.} The harmonic mean of precision and recall, which measures the balance between
+them:
+\begin{equation}
+  \text{F1}=\frac{2\,\TP}{2\,\TP+\FN+\FP}.
+\end{equation}
+
+\subsubsection{Generalization test}
+\label{sec:generalization}
+
+Each model is trained on one generator and tested on all seven, with the hyperparameters of
+\cref{tab:cross-setup}. \Cref{fig:recall,fig:precision,fig:f1} correspond to 10~additional tokens.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparameters of the cross-generator experiment.}
+  \label{tab:cross-setup}
+  \begin{tabular}{lr}
+    \toprule
+    Hyperparameter & Value\\
+    \midrule
+    Image size & $224\times224$\\
+    Additional tokens & 0, 10, 30, 50\\
+    Learning rate & \num{4e-4} (cosine annealing)\\
+    Batch size & 16\\
+    DINOv2 model & small\\
+    LLaMA layers & 4\\
+    LLaMA hidden size & 384\\
+    Epochs & 35\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The recall varies widely with the match between the training and the test generators
+(\cref{fig:recall}). The model trained on GLIDE is the most even, with a recall between
+\qty{19}{\percent} and \qty{53}{\percent} on the other generators. The model trained on VQDM transfers
+very well to BigGAN (\qty{89}{\percent}) but detects few images from SD~v1.5, Wukong or Midjourney.
+Others are very sensitive to the change of generator. The model trained on ADM detects almost nothing
+outside ADM.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{cross_recall}
+  \caption{Recall per training and test generator, with 10~additional tokens.}
+  \label{fig:recall}
+\end{figure}
+
+The precision is better than the recall, because the real images of all the datasets come from a
+similar source. Few of them are therefore mistaken for generated images. Some models, such as those
+trained on Wukong, GLIDE or BigGAN, reach a high precision on several datasets
+(\cref{fig:precision}). When the recall is close to~0, as for the model trained on ADM, the precision
+rests on a handful of predictions and is not informative. \Cref{fig:f1} summarizes both metrics.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{cross_precision}
+  \caption{Precision per training and test generator, with 10~additional tokens.}
+  \label{fig:precision}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{cross_f1}
+  \caption{F1-score per training and test generator, with 10~additional tokens.}
+  \label{fig:f1}
+\end{figure}
+
+\Cref{fig:cross-accuracy,fig:cross-resnet} give the accuracy of models trained on one generator
+(rows) and evaluated on the others (columns). \Cref{fig:cross-accuracy} corresponds to our
+encoder-decoder model, and \cref{fig:cross-resnet} to a ResNet-50~\cite{he2016resnet}, a CNN with
+50~layers, as published by the authors of GenImage~\cite{zhu2023genimage}. The published results are
+remarkable, with about \qty{99}{\percent} along the diagonal. Our model comes close, with
+\qty{89.1}{\percent} to \qty{99.5}{\percent}, despite a much smaller training set.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{cross_accuracy}
+  \caption{Accuracy of our model per training and test generator, averaged over 0, 10, 30 and
+    50~additional tokens.}
+  \label{fig:cross-accuracy}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{cross_resnet50}
+  \caption{Accuracy of a ResNet-50 per training and test generator. Values
+    from~\cite{zhu2023genimage}.}
+  \label{fig:cross-resnet}
+\end{figure}
+
+The transfer of our model is also closer to symmetric: when a model trained on~$A$ performs well
+on~$B$, the converse often holds. The accuracies of the two directions differ by 4.3~points on average
+over the 21~pairs of generators, against 11.2~points for the ResNet-50. SD~v1.5 and Wukong are the
+clearest example, with \qty{84.9}{\percent} and \qty{84.6}{\percent}. The symmetry has exceptions,
+since VQDM transfers to BigGAN (\qty{91.1}{\percent}) much better than BigGAN to VQDM
+(\qty{72.2}{\percent}).
+
+\FloatBarrier
+\subsubsection{Image degradation}
+\label{sec:degradation}
+
+We now test the model on images perturbed by Gaussian noise or by JPEG compression. The training
+images are left intact. \Cref{tab:degradation-setup} gives the hyperparameters, and
+\cref{fig:degradation} the accuracy of models trained and tested on Midjourney and on Wukong.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparameters of the degradation experiment.}
+  \label{tab:degradation-setup}
+  \begin{tabular}{lr}
+    \toprule
+    Hyperparameter & Value\\
+    \midrule
+    Image size & $224\times224$\\
+    Additional tokens & 8\\
+    Learning rate & \num{4e-4} (cosine annealing)\\
+    Batch size & 32\\
+    DINOv2 model & base\\
+    LLaMA layers & 6\\
+    LLaMA hidden size & 768\\
+    Epochs & 40\\
+    Gaussian noise $\sigma$ & 0.01, 0.05, 0.1, 0.3, 0.5, 1\\
+    JPEG quality & 100, 95, 85, 70, 50, 30, 10, 1\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{gaussian_noise}
+    \caption{Gaussian noise}
+    \label{fig:noise}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{jpeg}
+    \caption{JPEG compression}
+    \label{fig:jpeg}
+  \end{subfigure}
+  \caption{Accuracy of the model under two types of degradation of the test images.}
+  \label{fig:degradation}
+\end{figure}
+
+Gaussian noise lowers the accuracy of both models. It starts at \qty{86}{\percent} and
+\qty{90}{\percent} for $\sigma=0.01$, then drops considerably. JPEG compression is better tolerated.
+The accuracy is about \qty{60}{\percent} for a quality of~1 and improves with the quality, with at
+least \qty{82}{\percent} from a quality of~30. The model is therefore robust to compressed images,
+except at the lowest qualities.
+
+\Cref{fig:degraded-images} shows that an image with the strongest noise is unrecognizable. A model
+trained on clean data can be expected to struggle with it, and the accuracy of both models indeed
+tends to~0.5 as the standard deviation increases. Let $x\in[0,1]^{3\times224\times224}$ be the input
+image and $\varepsilon\sim\mathcal{N}(0,\sigma^2 I)$ the added noise. The noisy image is
+$\tilde{x}=x+\varepsilon$. When $\sigma$ is very large, the noise dominates and
+$\tilde{x}\approx\varepsilon$, so that the prediction $f(\tilde{x})$ no longer depends on the true
+class~$y$. If the model answers \enquote{generated} with probability~$p$, then, as both classes are
+equally frequent in the test set,
+\begin{equation}
+  P\bigl(f(\tilde{x})=y\bigr)=\tfrac{1}{2}\,p+\tfrac{1}{2}\,(1-p)=\tfrac{1}{2}
+  \label{eq:noise-limit}
+\end{equation}
+whatever the value of~$p$. In practice, the answer is not random: for $\sigma=1$, both models classify
+every image as real, which corresponds to $p=0$.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{degradation_mild}
+    \caption{Moderate degradation}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{degradation_strong}
+    \caption{Strongest degradation}
+  \end{subfigure}
+  \caption{Image from Tiny-GenImage~\cite{yang2024tiny}, with Gaussian noise (top right) and JPEG
+    compression (bottom right) next to the original.}
+  \label{fig:degraded-images}
+\end{figure}
+
+The decrease with~$\sigma$ is not systematic, however. In a later run on BigGAN and Wukong with
+6~LLaMA layers, 6~additional tokens, a batch size of~16 and 80~epochs, the accuracy was only
+\qty{50.3}{\percent} and \qty{54.3}{\percent} for $\sigma=0.01$, then peaked at \qty{87.7}{\percent}
+and \qty{88.9}{\percent} for $\sigma=0.3$, before returning to \qty{50}{\percent} for $\sigma=1$. We
+have no explanation for this behaviour. It shows that a model can fail under very weak noise and that
+its response to noise depends on the training.

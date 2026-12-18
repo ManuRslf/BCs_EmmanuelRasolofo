@@ -1,0 +1,32 @@
+\section{Introduction}
+\label{sec:introduction}
+
+Progress in artificial intelligence has produced many new architectures, in computer vision in
+particular. These tools are now easy to access, and people use them to generate images for purposes
+that range from marketing to personal projects. \Cref{fig:midjourney} shows how far image generators
+have come, with a scene produced by Midjourney version~7. The result is realistic enough that a human
+observer can hardly tell it from a photograph.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[c]{0.52\textwidth}
+    \includegraphics[width=\textwidth]{midjourney_scene}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.42\textwidth}
+    \small\raggedright
+    \textbf{Prompt:} A calm lakeside scene at dusk, where a young person stands close to the water's
+    edge, seen from a low-angle, medium-close shot. With a gentle, thoughtful expression, they toss a
+    handful of vibrant flower petals into the lake. The petals gracefully scatter and float on the
+    rippling water, as the sky transitions from warm golden hues to cool twilight tones, reflecting a
+    sense of peace and release.~\cite{midjourney2025}
+  \end{minipage}
+  \caption{Scene generated from the prompt on the right.}
+  \label{fig:midjourney}
+\end{figure}
+
+Over the years, these models have improved to the point where a generated image is almost impossible
+to distinguish from a real photograph. This raises serious concerns, deepfakes being the best-known
+example~\cite{pei2024deepfake}. Generative models also have legitimate uses. Graphics cards, for
+instance, rely on them to improve the rendering of video games or to synthesize realistic textures.
+In this project, we aim to build a model that can \enquote{reason} about an image in order to
+determine whether it was created by an AI or is authentic.

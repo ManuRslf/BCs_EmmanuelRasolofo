@@ -1,0 +1,32 @@
+\section{Dataset}
+\label{sec:dataset}
+
+We train the model on images from seven generators: BigGAN, VQDM, Stable Diffusion~1.5
+(\code{sdv5}, written SD~v1.5 below), Wukong, ADM, GLIDE and Midjourney. The images come from
+GenImage~\cite{zhu2023genimage}, through the reduced version Tiny-GenImage~\cite{yang2024tiny}. For
+each generator, the training set holds \num{4000} images, \num{2000} generated and \num{2000} real,
+and the test set holds \num{1000} images, 500 generated and 500 real. \Cref{fig:samples} shows a few
+samples.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{dataset_samples}
+  \caption{Generated images from Tiny-GenImage, one generator per row.}
+  \label{fig:samples}
+\end{figure}
+
+\noindent The data are organized as follows:
+\begin{itemize}
+  \item \code{DATA/}
+  \begin{itemize}
+    \item \code{tinygenimage/} contains the seven datasets 
+      \path{imagenet_ai_0419_biggan}, \path{imagenet_ai_0419_vqdm}, \path{imagenet_ai_0424_sdv5},
+      \path{imagenet_ai_0424_wukong}, \path{imagenet_ai_0508_adm}, \path{imagenet_glide} and
+      \path{imagenet_midjourney};
+    \item \code{tinygenimage\_merged/} contains the seven datasets merged into one.
+  \end{itemize}
+\end{itemize}
+
+The script \code{download\_dataset.py} downloads these folders and arranges them in this layout. The
+test set is the validation split of Tiny-GenImage, renamed. We held out no additional validation set,
+so all the accuracies of this report are measured on these test images.

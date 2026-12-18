@@ -1,0 +1,28 @@
+\clearpage
+\section{Appendix}
+\label{sec:appendix}
+
+\noindent Important files of the project:
+\begin{itemize}
+  \item \code{detector/CustomClassifier.py} contains the implementation of the model.
+  \item \code{detector/util.py} contains the training and evaluation functions and the experiments.
+  \item \code{detector/image\_util.py} loads the datasets, transforms the images and draws the t-SNE figures.
+  \item \code{detector/configs.py} contains the hyperparameters of all the experiments.
+  \item \code{main.py} is the entry point, which runs the experiment chosen on the command line.
+\end{itemize}
+
+\subsection{Model}
+\label{sec:appendix-model}
+
+\lstinputlisting[firstline=10,caption={The model, \code{CustomClassifier.py}.},
+  label={lst:model}]{../detector/CustomClassifier.py}
+
+\section{Training and testing}
+\label{sec:appendix-training}
+
+% line ranges of train_model and test_model in util.py
+\lstinputlisting[firstline=167,lastline=216,caption={Function \code{train\_model} of \code{util.py}.},
+  label={lst:train}]{../detector/util.py}
+
+\lstinputlisting[firstline=219,lastline=244,caption={Function \code{test\_model} of \code{util.py}.},
+  label={lst:test}]{../detector/util.py}

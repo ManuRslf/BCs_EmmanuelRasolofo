@@ -1,0 +1,19 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+In this work, we designed a model based on an encoder-decoder architecture that reasons on tokens
+encoded by DINOv2. On Midjourney, with the smaller encoder and 15~trainings per setting, the accuracy
+improves significantly with the number of additional tokens, from \qty{89.6}{\percent} to
+\qty{91.1}{\percent}. On the seven generators with the larger encoder, the gain is smaller, about
+0.8~points on average over single trainings. This suggests that the additional tokens act
+like extra time for reflection, as in the reasoning of a living being. The model is robust to JPEG
+compression but sensitive to Gaussian noise, which disturbs the analysis and, in some trainings, does
+so even at a low level.
+
+An important question now arises. How would the model react if an AI had modified only part of an
+image? Could it adapt its reasoning to a partially artificial image and use the alteration as a clue?
+In the longer term, generative models may produce images so faithful that even their frequency
+structure can no longer be distinguished from that of natural images. An approach based only on the
+detection of artifacts could then be insufficient. More global strategies would be needed, able to
+reason about the semantic content of the image, its contextual coherence or the intention behind its
+generation.

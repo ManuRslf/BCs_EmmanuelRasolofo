@@ -1,0 +1,111 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.7cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[section]{placeins}
+\usepackage{siunitx}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage{csquotes}
+\usepackage[backend=biber,style=numeric-comp,sorting=nyt,maxbibnames=10,giveninits=true]{biblatex}
+\usepackage[colorlinks=true,allcolors=blue!50!black]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\addbibresource{references.bib}
+\graphicspath{{figures/}{images/}}
+\usetikzlibrary{arrows.meta,calc,decorations.pathreplacing,positioning,shapes.geometric}
+
+\hypersetup{
+  pdftitle={Detecting Synthetic Images with an Encoder-Decoder Architecture},
+  pdfauthor={Emmanuel Rasolofo},
+}
+% let floats stay close to their reference instead of piling up on float pages
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.7}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+% allow line breaks inside long urls
+\setcounter{biburllcpenalty}{7000}
+\setcounter{biburlucpenalty}{8000}
+
+\sisetup{group-minimum-digits=4}
+\captionsetup{font=small,labelfont=bf}
+\crefname{lstlisting}{Listing}{Listings}
+\Crefname{lstlisting}{Listing}{Listings}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  breakatwhitespace=true,
+  showstringspaces=false,
+  frame=single,
+  framesep=4pt,
+  rulecolor=\color{black!30},
+  xleftmargin=5pt,
+  xrightmargin=5pt,
+  language=Python,
+  keywordstyle=\color{blue!50!black}\bfseries,
+  commentstyle=\color{black!55}\itshape,
+  stringstyle=\color{green!35!black},
+  captionpos=b,
+}
+
+% notation
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\Attention}{Attention}
+\DeclareMathOperator{\MultiHead}{MultiHead}
+\DeclareMathOperator{\Concat}{Concat}
+\DeclareMathOperator{\RMS}{RMS}
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\KL}{KL}
+\newcommand{\head}{\mathrm{head}}
+\newcommand{\TP}{\mathrm{TP}}
+\newcommand{\TN}{\mathrm{TN}}
+\newcommand{\FP}{\mathrm{FP}}
+\newcommand{\FN}{\mathrm{FN}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+% shared styles of the architecture diagrams
+\tikzset{
+  >={Stealth[length=2mm]},
+  flow/.style={->,thick},
+  block/.style={draw,rounded corners=2pt,minimum width=26mm,minimum height=7mm,
+                align=center,font=\small},
+  sum/.style={draw,circle,inner sep=1pt,minimum size=5mm,font=\small},
+  layer/.style={draw,rounded corners=6pt,black!60},
+  token/.style={draw,minimum width=4.5mm,minimum height=2.4mm,inner sep=0pt},
+  note/.style={align=left,font=\footnotesize,text width=43mm},
+  shape label/.style={font=\footnotesize},
+}
+
+\begin{document}
+
+\input{sections/title}
+\input{sections/abstract}
+\input{sections/introduction}
+\input{sections/related_work}
+\input{sections/dataset}
+\input{sections/models}
+\input{sections/method}
+\input{sections/experiments}
+\input{sections/dimension_reduction}
+\input{sections/conclusion}
+\input{sections/appendix}
+
+\printbibliography[heading=bibintoc]
+
+\end{document}

@@ -1,0 +1,34 @@
+\section{Method}
+\label{sec:method}
+
+Our architecture combines the two models presented above, DINOv2 and LLaMA (\cref{fig:architecture}).
+DINOv2 encodes the input image as tokens, including the special token \code{[CLS]} that represents
+the image as a whole. The tokens then go through $N$~Transformer layers of LLaMA. Since LLaMA is
+causal, the token at position~$i$ only sees the tokens at positions $j\le i$, as imposed by the
+attention matrix of \cref{eq:causal-mask}. The second token (second row, queries) sees itself (second
+column, keys) and the first token (first column), for example.
+
+The last token is therefore expected to hold the richest information. It enters a linear layer with
+two outputs, \code{Linear(hidden\_size, 2)}, which separates the two classes. With $m$ the hidden size
+of LLaMA,
+\begin{equation}
+  \underbrace{\begin{pmatrix}
+    a_{11} & a_{12} & \cdots & a_{1m}\\
+    a_{21} & a_{22} & \cdots & a_{2m}
+  \end{pmatrix}}_{A\in\R^{2\times m}}
+  \underbrace{\begin{pmatrix} x_1\\ x_2\\ \vdots\\ x_m \end{pmatrix}}_{x\in\R^{m}}
+  =
+  \underbrace{\begin{pmatrix}
+    a_{11}x_1+a_{12}x_2+\cdots+a_{1m}x_m\\
+    a_{21}x_1+a_{22}x_2+\cdots+a_{2m}x_m
+  \end{pmatrix}}_{y\in\R^{2}},
+  \label{eq:classifier}
+\end{equation}
+up to the bias term of the layer.
+
+\begin{figure}[htbp]
+  \centering
+  \input{diagrams/architecture}
+  \caption{Overall architecture of our model.}
+  \label{fig:architecture}
+\end{figure}
