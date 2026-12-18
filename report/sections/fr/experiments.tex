@@ -1,0 +1,398 @@
+\section{Expérimentations et résultats}
+\label{sec:experiments}
+
+Les calculs ont été effectués à l'Université de Genève sur le cluster HPC Bamboo~\cite{unige2024hpc}, avec
+\qty{32}{Go} de RAM et 4~cœurs de processeur. Les entraînements légers ont utilisé une carte RTX~3090, et
+ceux qui demandaient plus de ressources une A100. Certaines métriques ont été enregistrées avec Weights \&
+Biases~\cite{biewald2020wandb}. Les modèles minimisent l'entropie croisée avec l'optimiseur AdamW et la
+décroissance décrite ci-dessous, sauf mention contraire.
+
+\paragraph{Décroissance du learning rate.}
+Le scheduler \code{CosineAnnealingLR} fait baisser le learning rate pendant l'entraînement : lentement au
+début, plus rapidement au milieu, puis de nouveau lentement vers la fin. Cela aide le modèle à se
+stabiliser et à converger. Le learning rate à l'itération~$t$ vaut
+\begin{equation}
+  \eta_t = \eta_{\min}+\frac{1}{2}(\eta_{\max}-\eta_{\min})
+           \left(1+\cos\!\left(\frac{t}{T_{\max}}\,\pi\right)\right),
+  \label{eq:cosine}
+\end{equation}
+où $\eta_{\max}$ est le learning rate initial, $\eta_{\min}$ sa valeur finale et $T_{\max}$ la durée de la
+décroissance. Nous le mettons à jour après chaque mini-batch et prenons
+$T_{\max}=N_{\text{epochs}}\times N_{\text{mini-batches}}$ et $\eta_{\min}=0$.
+
+La \cref{fig:lr} compare cette décroissance à un learning rate constant. Avec un learning rate constant, la
+perte oscille et ne baisse plus que lentement à partir de la cinquième epoch environ. Avec la décroissance,
+elle continue de baisser et atteint l'ordre de $10^{-5}$. Les deux entraînements diffèrent aussi par leur
+optimiseur, Adam pour le learning rate constant et AdamW pour l'autre, donc la décroissance n'explique
+peut-être pas tout l'écart.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{lr_schedule}
+  \caption{Perte d'entraînement avec un learning rate constant et avec cosine annealing (Wukong, DINOv2
+    small, 12~couches de LLaMA, 16~tokens additionnels, batch size de~16).}
+  \label{fig:lr}
+\end{figure}
+
+\subsection{Analyses univariées}
+\label{sec:univariate}
+
+\subsubsection{Tokens}
+\label{sec:tokens}
+
+La première expérience étudie l'évolution de l'accuracy en fonction du nombre de tokens additionnels.
+L'objectif est d'évaluer si l'ajout de tokens aide le modèle à raisonner sur les images de test. Chaque
+générateur est entraîné une fois par nombre de tokens, avec les hyperparamètres du \cref{tab:tokens-setup}.
+Les résultats sont très satisfaisants : l'accuracy moyenne va de \qty{89.4}{\percent} pour Midjourney à
+\qty{99.2}{\percent} pour ADM (\cref{tab:tokens}). Dans l'ensemble, l'accuracy progresse légèrement avec le
+nombre de tokens, de \qty{93.9}{\percent} à \qty{94.7}{\percent} en moyenne (\cref{fig:tokens}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparamètres de la première expérience sur les tokens.}
+  \label{tab:tokens-setup}
+  \begin{tabular}{lr}
+    \toprule
+    Hyperparamètre & Valeur\\
+    \midrule
+    Taille des images & $224\times224$\\
+    Tokens additionnels & 0, 10, 30, 50\\
+    Learning rate & \num{4e-4} (cosine annealing)\\
+    Batch size & 128\\
+    Modèle DINOv2 & base\\
+    Couches de LLaMA & 1\\
+    Taille cachée de LLaMA & 768\\
+    Epochs & 30\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Accuracy (\%) par générateur et par nombre de tokens additionnels, un entraînement par case.}
+  \label{tab:tokens}
+  \begin{tabular}{l *{4}{S[table-format=2.1]} S[table-format=2.1]}
+    \toprule
+    & \multicolumn{4}{c}{Tokens additionnels} & \\
+    \cmidrule(lr){2-5}
+    Générateur & {0} & {10} & {30} & {50} & {Moyenne}\\
+    \midrule
+    BigGAN     & 99.0 & 98.9 & 99.2 & 99.1 & 99.1\\
+    VQDM       & 97.9 & 97.9 & 98.6 & 98.2 & 98.2\\
+    SD v1.5    & 88.6 & 90.8 & 89.7 & 89.5 & 89.7\\
+    Wukong     & 90.3 & 89.9 & 90.3 & 90.2 & 90.2\\
+    ADM        & 99.2 & 99.1 & 98.9 & 99.4 & 99.2\\
+    GLIDE      & 93.8 & 94.8 & 95.7 & 94.8 & 94.8\\
+    Midjourney & 88.5 & 89.4 & 88.1 & 91.7 & 89.4\\
+    \midrule
+    Moyenne    & 93.9 & 94.4 & 94.4 & 94.7 & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{tokens}
+  \caption{Accuracy moyenne sur les sept générateurs, par nombre de tokens additionnels. La bande montre la
+    dispersion entre les générateurs.}
+  \label{fig:tokens}
+\end{figure}
+
+Concentrons-nous maintenant sur Midjourney, avec les hyperparamètres du \cref{tab:tokens-repeated-setup}.
+Pour chaque nombre de tokens, nous entraînons 15~modèles et prenons la moyenne de leurs accuracies. Nous
+utilisons volontairement un encodeur moins performant, afin de forcer LLaMA à raisonner au mieux à partir
+des tokens. Les tokens additionnels améliorent nettement les performances du modèle : l'accuracy moyenne
+passe de \qty{89.6}{\percent} sans eux à \qty{90.7}{\percent} avec 10~tokens et \qty{91.1}{\percent} avec
+30~tokens, pour des écarts-types inférieurs à \qty{0.8}{\percent} (\cref{fig:tokens-repeated}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparamètres de l'expérience répétée sur les tokens.}
+  \label{tab:tokens-repeated-setup}
+  \begin{tabular}{lr}
+    \toprule
+    Hyperparamètre & Valeur\\
+    \midrule
+    Jeu de données & Midjourney\\
+    Taille des images & $224\times224$\\
+    Tokens additionnels & 0, 10, 30\\
+    Learning rate & \num{4e-4} (cosine annealing)\\
+    Batch size & 128\\
+    Modèle DINOv2 & small\\
+    Couches de LLaMA & 2\\
+    Taille cachée de LLaMA & 384\\
+    Epochs & 30\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{tokens_repeated}
+  \caption{Accuracy sur Midjourney pour 15~entraînements, par nombre de tokens additionnels. Chaque point
+    représente un entraînement.}
+  \label{fig:tokens-repeated}
+\end{figure}
+
+\subsubsection{Dimension de LLaMA}
+\label{sec:layers}
+
+Nous faisons maintenant varier le nombre de couches cachées de LLaMA, avec les hyperparamètres du
+\cref{tab:layers-setup}. Ces couches renforcent progressivement les interactions entre les tokens, ce qui
+conduit à une information plus générale en sortie. La \cref{fig:layers} donne l'accuracy moyenne sur
+16~entraînements. Elle augmente de \qty{91.2}{\percent} avec une couche à \qty{91.9}{\percent} avec six et
+\qty{92.0}{\percent} avec douze, puis redescend à \qty{91.6}{\percent} avec seize. Cette dernière baisse
+pourrait être un premier signe d'overfitting, le modèle mémorisant les données d'entraînement. Elle est
+toutefois plus petite que l'écart-type entre les entraînements, compris entre \qty{0.6}{\percent} et
+\qty{0.8}{\percent}, donc cette expérience ne permet pas de l'établir.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparamètres de l'expérience sur le nombre de couches.}
+  \label{tab:layers-setup}
+  \begin{tabular}{lr}
+    \toprule
+    Hyperparamètre & Valeur\\
+    \midrule
+    Jeu de données & Midjourney\\
+    Taille des images & $224\times224$\\
+    Tokens additionnels & 10\\
+    Learning rate & \num{4e-4} (cosine annealing)\\
+    Batch size & 16\\
+    Modèle DINOv2 & small\\
+    Couches de LLaMA & 1, 6, 12, 16\\
+    Taille cachée de LLaMA & 384\\
+    Epochs & 20\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{num_layers}
+  \caption{Accuracy sur Midjourney pour 16~entraînements, par nombre de couches de LLaMA. Chaque point
+    représente un entraînement.}
+  \label{fig:layers}
+\end{figure}
+
+\subsection{Classification d'images entre générateurs}
+\label{sec:cross-generator}
+
+Cette partie évalue les modèles entraînés sur un générateur lorsqu'ils sont confrontés aux images d'un
+autre. Le transfert fonctionne bien pour certaines paires. Entraîné sur SD~v1.5 et testé sur Wukong, le modèle atteint un
+rappel de \qty{81}{\percent}, une précision de \qty{88}{\percent} et une accuracy de \qty{85}{\percent}
+(\cref{fig:recall,fig:precision,fig:cross-accuracy}).
+
+\subsubsection{Définitions}
+\label{sec:definitions}
+
+Les images générées forment la classe positive. Nous notons $\TP$, $\TN$, $\FP$ et $\FN$ les nombres de vrais
+positifs, de vrais négatifs, de faux positifs et de faux négatifs.
+
+\paragraph{Accuracy.} La proportion de prédictions correctes sur l'ensemble des données :
+\begin{equation}
+  \text{accuracy}=\frac{\TP+\TN}{\TP+\TN+\FP+\FN}.
+\end{equation}
+
+\paragraph{Rappel (recall).} La proportion de vrais positifs parmi les positifs réels :
+\begin{equation}
+  \text{rappel}=\frac{\TP}{\TP+\FN}.
+\end{equation}
+Il répond à la question : \emph{parmi les images réellement générées par une IA, combien le modèle en
+a-t-il détecté ?} Un rappel proche de~0 signifie que le modèle a classé de nombreuses images générées comme
+réelles.
+
+\paragraph{Précision.} La proportion de vrais positifs parmi les prédictions positives :
+\begin{equation}
+  \text{précision}=\frac{\TP}{\TP+\FP}.
+\end{equation}
+Elle répond à la question : \emph{parmi les images considérées comme générées par le modèle, combien
+l'étaient effectivement ?} Une précision proche de~0 signifie que les images signalées comme générées étaient
+pour la plupart réelles.
+
+\paragraph{F1-score.} La moyenne harmonique de la précision et du rappel, qui mesure l'équilibre entre les
+deux :
+\begin{equation}
+  \text{F1}=\frac{2\,\TP}{2\,\TP+\FN+\FP}.
+\end{equation}
+
+\subsubsection{Test de généralisation}
+\label{sec:generalization}
+
+Chaque modèle est entraîné sur un générateur et testé sur les sept, avec les hyperparamètres du
+\cref{tab:cross-setup}. Les \cref{fig:recall,fig:precision,fig:f1} correspondent à 10~tokens additionnels.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparamètres de l'expérience entre générateurs.}
+  \label{tab:cross-setup}
+  \begin{tabular}{lr}
+    \toprule
+    Hyperparamètre & Valeur\\
+    \midrule
+    Taille des images & $224\times224$\\
+    Tokens additionnels & 0, 10, 30, 50\\
+    Learning rate & \num{4e-4} (cosine annealing)\\
+    Batch size & 16\\
+    Modèle DINOv2 & small\\
+    Couches de LLaMA & 4\\
+    Taille cachée de LLaMA & 384\\
+    Epochs & 35\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Le rappel varie fortement selon la compatibilité entre le générateur d'entraînement et celui de test
+(\cref{fig:recall}). Le modèle entraîné sur GLIDE est le plus régulier, avec un rappel compris entre
+\qty{19}{\percent} et \qty{53}{\percent} sur les autres générateurs. Le modèle entraîné sur VQDM se transfère
+très bien à BigGAN (\qty{89}{\percent}), mais détecte peu d'images de SD~v1.5, de Wukong ou de Midjourney.
+D'autres sont très sensibles au changement de générateur. Le modèle entraîné sur ADM ne détecte presque rien
+en dehors d'ADM.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{cross_recall}
+  \caption{Rappel par générateur d'entraînement et de test, avec 10~tokens additionnels.}
+  \label{fig:recall}
+\end{figure}
+
+La précision est généralement meilleure que le rappel, car les images réelles de tous les jeux de données
+proviennent de la même source, ImageNet. Peu d'entre elles sont donc prises à tort pour des images générées.
+Certains modèles, comme ceux entraînés sur Wukong, GLIDE ou BigGAN, obtiennent une précision élevée sur
+plusieurs jeux de données (\cref{fig:precision}). Lorsque le rappel est proche de~0, comme pour le modèle
+entraîné sur ADM, la précision repose sur une poignée de prédictions et n'est pas informative. La
+\cref{fig:f1} résume les deux métriques.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.74\textwidth]{cross_precision}
+  \caption{Précision par générateur d'entraînement et de test, avec 10~tokens additionnels.}
+  \label{fig:precision}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.74\textwidth]{cross_f1}
+  \caption{F1-score par générateur d'entraînement et de test, avec 10~tokens additionnels.}
+  \label{fig:f1}
+\end{figure}
+
+Les \cref{fig:cross-accuracy,fig:cross-resnet} présentent l'accuracy obtenue lorsqu'un modèle est entraîné sur
+un générateur (lignes), puis évalué sur les autres (colonnes). La \cref{fig:cross-accuracy} correspond à notre
+modèle encodeur-décodeur, et la \cref{fig:cross-resnet} à un ResNet-50~\cite{he2016resnet}, un CNN de
+50~couches, dont les résultats sont publiés par les auteurs de GenImage~\cite{zhu2023genimage}. Ces résultats
+sont remarquables, avec près de \qty{99}{\percent} le long de la diagonale. Notre modèle s'en approche, avec
+\qty{89.1}{\percent} à \qty{99.5}{\percent}, malgré un ensemble d'entraînement nettement plus restreint. La
+comparaison n'est qu'indicative, car le ResNet-50 a été entraîné et testé sur GenImage en entier.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.74\textwidth]{cross_accuracy}
+  \caption{Accuracy de notre modèle par générateur d'entraînement et de test, moyenne sur 0, 10, 30 et
+    50~tokens additionnels.}
+  \label{fig:cross-accuracy}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.74\textwidth]{cross_resnet50}
+  \caption{Accuracy d'un ResNet-50 par générateur d'entraînement et de test. Valeurs
+    de~\cite{zhu2023genimage}.}
+  \label{fig:cross-resnet}
+\end{figure}
+
+Le transfert de notre modèle est aussi plus symétrique : lorsqu'un modèle entraîné sur~$A$ est
+performant sur~$B$, l'inverse est souvent vrai. Les accuracies des deux sens diffèrent de \num{4.3}~points en
+moyenne sur les 21~paires de générateurs, contre \num{11.2}~points pour le ResNet-50. SD~v1.5 et Wukong en sont
+l'exemple le plus net, avec \qty{84.9}{\percent} et \qty{84.6}{\percent}. Cette symétrie a des exceptions,
+puisque VQDM se transfère à BigGAN (\qty{91.1}{\percent}) bien mieux que BigGAN à VQDM (\qty{72.2}{\percent}).
+
+\FloatBarrier
+\subsubsection{Dégradation de l'image}
+\label{sec:degradation}
+
+Nous testons maintenant le modèle sur des images perturbées par un bruit gaussien ou par une compression JPEG.
+Les images d'entraînement restent intactes. Les deux perturbations sont appliquées à l'image redimensionnée,
+avant la normalisation. Le \cref{tab:degradation-setup} donne les hyperparamètres, et la
+\cref{fig:degradation} l'accuracy des modèles entraînés et testés sur Midjourney et sur Wukong.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparamètres de l'expérience sur la dégradation.}
+  \label{tab:degradation-setup}
+  \begin{tabular}{lr}
+    \toprule
+    Hyperparamètre & Valeur\\
+    \midrule
+    Taille des images & $224\times224$\\
+    Tokens additionnels & 8\\
+    Learning rate & \num{4e-4} (cosine annealing)\\
+    Batch size & 32\\
+    Modèle DINOv2 & base\\
+    Couches de LLaMA & 6\\
+    Taille cachée de LLaMA & 768\\
+    Epochs & 40\\
+    Bruit gaussien $\sigma$ & \num{0.01} ; \num{0.05} ; \num{0.1} ; \num{0.3} ; \num{0.5} ; 1\\
+    Qualité JPEG & 100, 95, 85, 70, 50, 30, 10, 1\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{gaussian_noise}
+    \caption{Bruit gaussien}
+    \label{fig:noise}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{jpeg}
+    \caption{Compression JPEG}
+    \label{fig:jpeg}
+  \end{subfigure}
+  \caption{Accuracy du modèle face à deux types de dégradation des images de test.}
+  \label{fig:degradation}
+\end{figure}
+
+Le bruit gaussien fait baisser l'accuracy des deux modèles. Elle vaut d'abord \qty{86}{\percent} et
+\qty{90}{\percent} pour $\sigma=\num{0.01}$, puis subit une baisse considérable. La compression JPEG est mieux
+tolérée. L'accuracy est d'environ \qty{60}{\percent} pour une qualité de~1 et augmente avec la qualité, avec au
+moins \qty{82}{\percent} à partir d'une qualité de~30. Le modèle est donc robuste face aux images compressées,
+sauf aux qualités les plus basses.
+
+La \cref{fig:degraded-images} montre qu'une image avec le bruit le plus fort est méconnaissable. On peut
+s'attendre à ce qu'un modèle entraîné sur des données non bruitées ait du mal à la traiter, et l'accuracy des
+deux modèles tend en effet vers \num{0.5} à mesure que l'écart-type augmente. Soient
+$x\in[0,1]^{3\times224\times224}$ l'image en entrée et $\varepsilon\sim\mathcal{N}(0,\sigma^2 I)$ le bruit
+ajouté. L'image bruitée est $\tilde{x}=x+\varepsilon$. Lorsque $\sigma$ est très grand, le bruit domine et
+$\tilde{x}\approx\varepsilon$, de sorte que la prédiction $f(\tilde{x})$ ne dépend plus de la vraie classe~$y$.
+Si le modèle répond \enquote{générée} avec une probabilité~$p$, alors, comme les deux classes sont aussi
+fréquentes l'une que l'autre dans l'ensemble de test,
+\begin{equation}
+  P\bigl(f(\tilde{x})=y\bigr)=\tfrac{1}{2}\,p+\tfrac{1}{2}\,(1-p)=\tfrac{1}{2}
+  \label{eq:noise-limit}
+\end{equation}
+quelle que soit la valeur de~$p$. En pratique, la réponse n'est pas aléatoire : pour $\sigma=1$, les deux
+modèles classent toutes les images comme réelles, ce qui correspond à $p=0$.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{degradation_mild}
+    \caption{$\sigma=\num{0.2}$ et qualité JPEG de 70}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{degradation_strong}
+    \caption{$\sigma=1$ et qualité JPEG de 1}
+  \end{subfigure}
+  \caption{Image de Tiny-GenImage~\cite{yang2024tiny}, avec un bruit gaussien (en haut à droite) et une
+    compression JPEG (en bas à droite) à côté de l'original.}
+  \label{fig:degraded-images}
+\end{figure}
+
+La baisse avec~$\sigma$ n'est cependant pas systématique. Lors d'un entraînement ultérieur sur BigGAN et Wukong,
+avec 6~couches de LLaMA, 6~tokens additionnels, un batch size de~16 et 80~epochs, l'accuracy n'était que de
+\qty{50.3}{\percent} et \qty{54.3}{\percent} pour $\sigma=\num{0.01}$. Elle atteignait ensuite un maximum de
+\qty{87.7}{\percent} et \qty{88.9}{\percent} pour $\sigma=\num{0.3}$, avant de revenir à \qty{50}{\percent} pour
+$\sigma=1$. Nous n'avons pas d'explication à ce comportement. Il montre qu'un modèle peut échouer face à un bruit
+très faible et que sa réaction au bruit dépend de l'entraînement.

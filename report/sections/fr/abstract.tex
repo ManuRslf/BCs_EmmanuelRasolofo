@@ -1,0 +1,11 @@
+\begin{abstract}
+Ce rapport propose une architecture qui détermine si une image a été générée par une IA. Un modèle
+d'extraction de caractéristiques, un encodeur DINOv2 gelé, transforme l'image en tokens. Un modèle
+d'analyse, un décodeur LLaMA entraîné à partir de zéro, lit ces tokens avec quelques tokens
+additionnels appris et classe l'image à partir de son dernier token de sortie. Nous décrivons la
+méthode et les principes sur lesquels elle repose, puis nous mesurons ses performances sur sept
+générateurs d'images. Entraîné et testé sur le même générateur, le modèle atteint une accuracy
+moyenne comprise entre \qty{89.4}{\percent} (Midjourney) et \qty{99.2}{\percent} (ADM). Nous étudions
+aussi sa généralisation à des générateurs inconnus et son comportement face à des images bruitées et
+compressées.
+\end{abstract}

@@ -1,0 +1,70 @@
+\section{Travaux connexes}
+\label{sec:related-work}
+
+\paragraph{Détection des images de GAN.}
+Gragnaniello et al.~\cite{gragnaniello2021gan} mènent une analyse critique des méthodes de détection
+d'images générées par des GAN. Ces images contiennent des artefacts invisibles qu'un détecteur peut
+exploiter, par exemple des empreintes spectrales ou des régularités propres à une architecture. La
+détection devient cependant fragile dans des conditions réalistes, lorsque les images sont compressées
+ou redimensionnées, ou lorsqu'elles proviennent d'un générateur inconnu. Les auteurs comparent des
+approches fondées sur des indices spatiaux, sur des indices fréquentiels et sur des réseaux profonds.
+Ils montrent que certaines stratégies, comme l'augmentation de données ou l'absence de
+sous-échantillonnage initial, améliorent la généralisation. Une détection robuste dans des contextes
+variés reste un problème ouvert.
+
+\paragraph{Structure fractale du spectre.}
+En mars 2025, Xiao et al.~\cite{xiao2025fractal} se sont intéressés à la généralisation de la détection
+des images générées par IA. Des travaux antérieurs avaient montré que ces images présentent des
+artefacts répétitifs liés au suréchantillonnage (upsampling). D'après le théorème de convolution, cette
+opération fait apparaître des artefacts périodiques dans le spectre de l'image, et ces artefacts varient
+avec les paramètres du modèle génératif, comme l'illustre la \cref{fig:mean-spectra}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{mean_spectra}
+  \caption{Spectres moyens des images générées par différents modèles et des images réelles
+    correspondantes. Figure reprise de~\cite{xiao2025fractal}.}
+  \label{fig:mean-spectra}
+\end{figure}
+
+Pour pallier ces variations, les auteurs s'appuient sur un invariant : quelle que soit l'architecture du
+générateur, le suréchantillonnage crée une structure fractale, auto-similaire, dans le domaine
+fréquentiel (\cref{fig:fractal}). Ils introduisent \emph{Fractal CNN}, un réseau qui ignore les détails
+du spectre et mesure uniquement la similarité entre les branches fractales successives, ce qui donne une
+signature universelle. Entraîné uniquement sur des images de ProGAN, ce classificateur détecte les
+contenus d'une quinzaine d'autres GAN et modèles de diffusion. Il reste fiable après une compression
+JPEG, un redimensionnement ou un flou, et généralise mieux que les méthodes antérieures.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fractal_structure}
+  \caption{Exemple de structure fractale dans le domaine fréquentiel. Figure reprise
+    de~\cite{xiao2025fractal}.}
+  \label{fig:fractal}
+\end{figure}
+
+\paragraph{Foundation models.}
+Un foundation model~\cite{wikipedia2025foundation} est un modèle entraîné sur une grande quantité de
+données, puis réutilisé dans d'autres architectures, par exemple en traitement du langage ou en vision
+par ordinateur. Les données d'entraînement sont souvent non étiquetées, de sorte que le modèle apprend
+des caractéristiques à partir des données elles-mêmes.
+
+\paragraph{DINOv2.}
+DINOv2~\cite{oquab2023dinov2} utilise l'apprentissage auto-supervisé pour extraire des caractéristiques
+visuelles robustes. Ses auteurs entraînent un ViT sur une grande quantité d'images et obtiennent des
+représentations générales et transférables, qui surpassent souvent celles des approches antérieures
+fondées sur une supervision externe.
+
+\paragraph{LLaMA 3.}
+Développé par Meta~\cite{meta2025}, LLaMA~3~\cite{grattafiori2024llama} est une génération de foundation
+models destinée au traitement multilingue, au code et au raisonnement. Sa plus grande version compte
+405~milliards de paramètres, dispose d'une fenêtre contextuelle allant jusqu'à 128K~tokens et atteint
+des performances comparables à celles de GPT-4 sur plusieurs benchmarks. Ces résultats proviennent de
+données de meilleure qualité et d'un entraînement à plus grande échelle.
+
+\medskip
+Dans ce projet, nous obtenons DINOv2 et l'architecture de LLaMA grâce à la bibliothèque
+\code{transformers}, par les classes \code{AutoModel}, \code{LlamaForCausalLM} et \code{LlamaConfig}.
+Nous considérons deux versions de DINOv2 : \code{facebook/dinov2-base}, dont les tokens sont de
+dimension 768, et \code{facebook/dinov2-small}, dont les tokens sont de dimension 384. Les poids de
+LLaMA sont entraînés à partir de zéro.

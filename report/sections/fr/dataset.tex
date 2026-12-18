@@ -1,0 +1,41 @@
+\section{Jeu de données}
+\label{sec:dataset}
+
+Nous entraînons le modèle sur les images de sept générateurs : BigGAN, VQDM, Stable Diffusion~1.5
+(\code{sdv5}, noté SD~v1.5 par la suite), Wukong, ADM, GLIDE et Midjourney. Les images proviennent de
+GenImage~\cite{zhu2023genimage}, par sa version réduite Tiny-GenImage~\cite{yang2024tiny}. Pour chaque
+générateur, l'ensemble d'entraînement compte \num{4000} images, \num{2000} générées et \num{2000}
+réelles, et l'ensemble de test \num{1000} images, 500 générées et 500 réelles. Les images réelles
+proviennent d'ImageNet. La \cref{fig:samples} en montre quelques échantillons générés.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \node[inner sep=0pt] (grid) {\includegraphics[width=0.95\textwidth]{dataset_grid}};
+    \foreach \name [count=\i] in {BigGAN,VQDM,SD v1.5,Wukong,ADM,GLIDE,Midjourney}
+      \node[above,font=\footnotesize,text height=1.5ex,text depth=0.5ex]
+        at ($(grid.north west)!{(\i-0.5)/7}!(grid.north east)$) {\name};
+  \end{tikzpicture}
+  \caption{Images générées de Tiny-GenImage, un générateur par colonne.}
+  \label{fig:samples}
+\end{figure}
+
+\Needspace*{13\baselineskip}
+Les données sont organisées comme suit :
+\begin{lstlisting}[language={}]
+DATA/
+  tinygenimage/                  un dossier par générateur
+    imagenet_ai_0419_biggan/
+    imagenet_ai_0419_vqdm/
+    imagenet_ai_0424_sdv5/
+    imagenet_ai_0424_wukong/
+    imagenet_ai_0508_adm/
+    imagenet_glide/
+    imagenet_midjourney/
+  tinygenimage_merged/           les sept jeux de données réunis
+\end{lstlisting}
+
+Le script \code{download\_dataset.py} télécharge ces dossiers et les range selon cette structure.
+L'ensemble de test est la partie validation de Tiny-GenImage, renommée. Nous n'avons pas réservé
+d'ensemble de validation supplémentaire, donc toutes les accuracies de ce rapport sont mesurées sur ces
+images de test.

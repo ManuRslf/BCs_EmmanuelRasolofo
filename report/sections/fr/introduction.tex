@@ -1,0 +1,42 @@
+\section{Introduction}
+\label{sec:introduction}
+
+Les progrès de l'intelligence artificielle ont fait émerger de nombreuses architectures, en
+particulier dans le domaine de la vision par ordinateur. Ces outils sont désormais faciles d'accès et
+permettent à chacun de générer des images pour des usages variés, du marketing aux besoins personnels.
+La \cref{fig:midjourney} montre le niveau atteint par les générateurs d'images, avec une scène produite
+par la version~7 de Midjourney. Le résultat est assez réaliste pour qu'un observateur humain peine à le
+distinguer d'une photographie.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[c]{0.52\textwidth}
+    \includegraphics[width=\textwidth]{midjourney_scene}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.42\textwidth}
+    \small\raggedright
+    \textbf{Prompt :} \foreignlanguage{english}{A calm lakeside scene at dusk, where a young person
+    stands close to the water's edge, seen from a low-angle, medium-close shot. With a gentle,
+    thoughtful expression, they toss a handful of vibrant flower petals into the lake. The petals
+    gracefully scatter and float on the rippling water, as the sky transitions from warm golden hues to
+    cool twilight tones, reflecting a sense of peace and release.}~\cite{midjourney2025}
+  \end{minipage}
+  \caption{Scène générée à partir du prompt ci-contre.}
+  \label{fig:midjourney}
+\end{figure}
+
+Au fil des années, ces modèles se sont perfectionnés au point qu'il devient presque impossible de
+distinguer une image générée d'une véritable photo. Ce phénomène soulève de sérieuses inquiétudes, dont
+les deepfakes sont l'exemple le plus connu~\cite{pei2024deepfake}. Les modèles génératifs ont aussi des
+usages légitimes. Les cartes graphiques, par exemple, les exploitent pour améliorer le rendu des jeux
+vidéo ou pour générer des textures réalistes. Dans ce projet, notre objectif est de construire un modèle
+capable de \enquote{réfléchir} sur une image afin de déterminer si elle a été créée par une IA ou si
+elle est authentique.
+
+Nous étudions quatre questions. Les tokens additionnels améliorent-ils la classification
+(\cref{sec:tokens}) ? Quel est l'effet de la profondeur du décodeur (\cref{sec:layers}) ? Un modèle
+entraîné sur un générateur peut-il détecter les images d'un autre (\cref{sec:generalization}) ? Comment
+réagit-il au bruit et à la compression (\cref{sec:degradation}) ? Avant ces expériences, les
+\cref{sec:related-work,sec:dataset,sec:models,sec:method} présentent les travaux connexes, le jeu de
+données, les modèles préentraînés et notre méthode. La \cref{sec:dimension-reduction} observe ensuite
+l'évolution du dernier token pendant l'entraînement.

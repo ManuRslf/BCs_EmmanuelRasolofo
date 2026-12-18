@@ -1,0 +1,26 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+Ce travail nous a permis de concevoir un modèle fondé sur une architecture encodeur-décodeur, qui raisonne sur les
+tokens encodés par DINOv2. Sur Midjourney, avec le plus petit encodeur et 15~entraînements par configuration,
+l'accuracy s'améliore de manière significative avec le nombre de tokens additionnels, de \qty{89.6}{\percent} à
+\qty{91.1}{\percent}. Sur les sept générateurs, avec le plus grand encodeur, le gain est plus faible, environ
+\num{0.8}~point en moyenne sur des entraînements uniques. Cela suggère que les tokens additionnels jouent un rôle
+similaire à un temps de réflexion prolongé, à l'image du raisonnement chez un être vivant. Le modèle est robuste
+face à la compression JPEG, mais sensible au bruit gaussien, qui perturbe l'analyse et le fait, dans certains
+entraînements, même à un niveau faible.
+
+Trois limites sont à garder à l'esprit. Premièrement, toutes les accuracies sont mesurées sur les images de test,
+sans ensemble de validation séparé, donc une configuration choisie d'après ces résultats peut paraître un peu
+meilleure qu'elle ne l'est. Deuxièmement, en dehors des expériences répétées sur Midjourney, chaque configuration
+n'a été entraînée qu'une fois, alors que les entraînements répétés ont un écart-type de \num{0.5} à
+\num{0.8}~point. Troisièmement, toutes les images réelles proviennent d'ImageNet, donc nous ne savons pas comment
+le modèle se comporte sur d'autres photographies.
+
+Une question essentielle se pose désormais. Comment ce modèle réagirait-il si seule une partie de l'image avait été
+modifiée par une IA ? Serait-il capable d'adapter sa réflexion à une image partiellement artificielle et de
+s'appuyer sur cette altération comme sur un indice ? À plus long terme, les modèles génératifs pourraient produire
+des images si fidèles que même leur structure fréquentielle deviendrait indiscernable de celle des images
+naturelles. Une approche fondée uniquement sur la détection d'artefacts pourrait alors être insuffisante. Il
+faudrait envisager des stratégies plus globales, capables de raisonner sur le contenu sémantique de l'image, sur sa
+cohérence contextuelle ou sur l'intention derrière sa génération.

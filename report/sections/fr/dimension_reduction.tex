@@ -1,0 +1,89 @@
+\section{Réduction de dimension}
+\label{sec:dimension-reduction}
+
+\subsection{t-SNE}
+\label{sec:tsne}
+
+Le t-SNE~\cite{vandermaaten2008tsne,wikipedia2022tsne} est une méthode de réduction de dimension. Elle projette
+des données d'un espace de grande dimension dans un espace de plus faible dimension, tout en préservant autant
+que possible les similarités entre les points. Elle commence par transformer les distances euclidiennes entre les
+$n$ points d'entrée $x_i$ en probabilités conditionnelles qui expriment leur similarité, puis les rend
+symétriques :
+\begin{equation}
+  p_{j|i}=\frac{\exp\!\left(-\lVert x_i-x_j\rVert^2/2\sigma_i^2\right)}
+               {\sum_{k\neq i}\exp\!\left(-\lVert x_i-x_k\rVert^2/2\sigma_i^2\right)},
+  \qquad
+  p_{ij}=\frac{p_{j|i}+p_{i|j}}{2n},
+  \label{eq:tsne-p}
+\end{equation}
+où $\sigma_i$ est la largeur de bande choisie pour le point~$i$. Une distribution similaire est ensuite définie
+entre les points projetés $y_i$ de l'espace réduit, avec une loi de Student à la place de la gaussienne :
+\begin{equation}
+  q_{ij}=\frac{\left(1+\lVert y_i-y_j\rVert^2\right)^{-1}}
+              {\sum_{k\neq l}\left(1+\lVert y_k-y_l\rVert^2\right)^{-1}}.
+  \label{eq:tsne-q}
+\end{equation}
+La position des points projetés s'obtient en minimisant la divergence de Kullback-Leibler entre les deux
+distributions,
+\begin{equation}
+  \KL(P\,\Vert\,Q)=\sum_{i\neq j}p_{ij}\log\frac{p_{ij}}{q_{ij}}.
+  \label{eq:tsne-kl}
+\end{equation}
+La \cref{fig:tsne-principle} illustre le passage des distances aux similarités.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{tsne_illustration}
+  \caption{Similarités entre les points dans l'espace d'origine. Figure reprise de~\cite{dobilas2021tsne}.}
+  \label{fig:tsne-principle}
+\end{figure}
+
+Notre objectif est d'observer l'évolution du dernier token :
+\begin{center}
+  \input{diagrams/last_token}
+\end{center}
+Dans les figures ci-dessous, chaque point est le dernier token d'une image, de dimension~384, réduit à deux
+dimensions avec une perplexité de~30. Les couleurs indiquent les vraies classes.
+
+Nous entraînons le modèle sur Midjourney avec DINOv2 small, 12~couches de LLaMA et 5~tokens additionnels, et nous
+observons les images de test. Avant l'entraînement, les poids du décodeur et les tokens additionnels sont
+aléatoires, et les deux classes sont mélangées (\cref{fig:tsne-before}). Après la première epoch, les points
+s'étirent le long d'une courbe, avec la plupart des images générées d'un côté, les images réelles de l'autre et
+une zone mixte entre les deux (\cref{fig:tsne-training}). Dès l'epoch~5, les classes forment deux groupes
+distincts, reliés par une zone étroite où elles se chevauchent. Quelques images réelles restent parmi les images
+générées, même à l'epoch~15. La séparation est donc nette sans être complète, ce qui concorde avec l'accuracy
+d'environ \qty{92}{\percent} obtenue avec le même encodeur et la même profondeur dans la \cref{sec:layers}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.55\textwidth]{tsne_before}
+  \caption{Dernier token des images de test de Midjourney avant l'entraînement. Le label~0 désigne les images
+    générées et le label~1 les images réelles.}
+  \label{fig:tsne-before}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{tsne_epoch00}
+    \caption{Epoch 0}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{tsne_epoch05}
+    \caption{Epoch 5}
+  \end{subfigure}
+
+  \medskip
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{tsne_epoch10}
+    \caption{Epoch 10}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{tsne_epoch15}
+    \caption{Epoch 15}
+  \end{subfigure}
+  \caption{Dernier token des images de test de Midjourney au cours de l'entraînement. Les epochs sont comptées à
+    partir de~0, donc la première image suit déjà un passage sur les données. Labels comme dans la
+    \cref{fig:tsne-before}.}
+  \label{fig:tsne-training}
+\end{figure}

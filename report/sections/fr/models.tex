@@ -1,0 +1,194 @@
+\section{Modèles préentraînés}
+\label{sec:models}
+
+\subsection{Transformers}
+\label{sec:transformers}
+
+Le Transformer~\cite{vaswani2017attention} a été introduit en 2017 pour le traitement automatique des
+langues. Il s'est ensuite révélé très performant dans d'autres domaines, comme le son, les images et les
+vidéos. Les foundation models utilisés dans ce travail sont tous des Transformers. Dosovitskiy et
+al.~\cite{dosovitskiy2021vit} ont montré qu'une image peut être représentée comme une séquence de patchs
+de $16\times16$ pixels, à la manière d'une séquence de mots dans un texte. Une image de $224\times224$
+pixels, par exemple, est découpée en 196~patchs, et le Transformer traite chacun d'eux comme un token.
+La taille des patchs peut varier d'un modèle à l'autre.
+
+\subsubsection{Quelques formules fondamentales}
+\label{sec:formulas}
+
+Nous rappelons ici les opérations sur lesquelles reposent les deux modèles~\cite{imambi2021pytorch}.
+
+\paragraph{Attention multi-têtes.}
+Cette partie du Transformer regroupe les informations provenant de différents sous-espaces. Soient
+$x_1,\dots,x_T\in\R^{1\times d}$ les tokens d'une séquence. Chaque token~$i$ possède sa propre requête
+(query), sa propre clé (key) et sa propre valeur (value) :
+\begin{equation}
+  q_i = x_i W^Q, \qquad k_i = x_i W^K, \qquad v_i = x_i W^V, \qquad i\in\{1,\dots,T\},
+  \label{eq:qkv}
+\end{equation}
+où $W^Q$, $W^K$ et $W^V$ sont des matrices apprises. La requête $q_i$ demande quels autres tokens sont
+importants pour le token~$i$, la clé $k_i$ décrit l'information que le token~$i$ peut fournir, et la
+valeur $v_i$ est cette information.
+
+En empilant ces vecteurs ligne par ligne, on obtient les matrices $Q,K,V\in\R^{T\times d_k}$, où $d_k$
+est la dimension des requêtes et des clés. La première étape consiste à calculer le produit
+$QK^\top\in\R^{T\times T}$, dont le coefficient $(i,j)$ compare ce que cherche le token~$i$ à ce que
+peut fournir le token~$j$. Ce produit est divisé par $\sqrt{d_k}$ pour éviter la saturation de la
+fonction softmax. Comme notre décodeur est causal, les coefficients situés au-dessus de la diagonale
+sont ensuite remplacés par $-\infty$, de sorte qu'un token ne reçoit d'informations que de lui-même et
+de ses prédécesseurs. Pour $T=4$, la fonction softmax, appliquée à chaque ligne, donne
+\begin{equation}
+  A = \softmax
+  \begin{pmatrix}
+    \cdot & -\infty & -\infty & -\infty\\
+    \cdot & \cdot & -\infty & -\infty\\
+    \cdot & \cdot & \cdot & -\infty\\
+    \cdot & \cdot & \cdot & \cdot
+  \end{pmatrix}
+  =
+  \begin{pmatrix}
+    \cdot & 0 & 0 & 0\\
+    \cdot & \cdot & 0 & 0\\
+    \cdot & \cdot & \cdot & 0\\
+    \cdot & \cdot & \cdot & \cdot
+  \end{pmatrix},
+  \label{eq:causal-mask}
+\end{equation}
+où les points désignent les coefficients finis de $QK^\top/\sqrt{d_k}$ à gauche et les poids d'attention
+à droite. Ces poids multiplient enfin la matrice~$V$, qui contient un résumé de chaque token adapté au
+mécanisme d'attention. Sans le masque, l'opération complète s'écrit
+\begin{equation}
+  \Attention(Q,K,V) = \softmax\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V.
+  \label{eq:attention}
+\end{equation}
+L'attention multi-têtes la répète $h$ fois en parallèle. Avec $X\in\R^{T\times d}$ la matrice des
+tokens,
+\begin{equation}
+  \begin{aligned}
+    \MultiHead(X) &= \Concat(\head_1,\dots,\head_h)\,W^O,\\
+    \head_i &= \Attention(XW_i^Q, XW_i^K, XW_i^V).
+  \end{aligned}
+  \label{eq:multihead}
+\end{equation}
+Chaque tête possède ses propres matrices apprises et capture un contexte différent autour des tokens.
+Après la concaténation, la matrice apprise $W^O$ combine les informations provenant de ces points de vue.
+
+\paragraph{LayerNorm.}
+LayerNorm normalise un vecteur d'activations~$x$ en soustrayant sa moyenne et en divisant par son
+écart-type :
+\begin{equation}
+  y = \frac{x-\E[x]}{\sqrt{\Var[x]+\epsilon}}\,\gamma+\beta,
+  \label{eq:layernorm}
+\end{equation}
+où le petit scalaire~$\epsilon$ évite une division par zéro, le vecteur appris~$\gamma$ rétablit une
+variance adaptée et le vecteur appris~$\beta$ décale la distribution vers une autre moyenne.
+
+\paragraph{RMSNorm.}
+RMSNorm divise le vecteur par sa moyenne quadratique. À la mise à l'échelle apprise près, cette opération
+conserve la direction du vecteur tout en réduisant les fortes magnitudes :
+\begin{equation}
+  y_i = \frac{x_i}{\RMS(x)}\,\gamma_i, \qquad
+  \RMS(x) = \sqrt{\epsilon+\frac{1}{n}\sum_{i=1}^{n}x_i^2},
+  \label{eq:rmsnorm}
+\end{equation}
+où $\epsilon$ et $\gamma$ ont le même rôle que dans LayerNorm. DINOv2 utilise LayerNorm et LLaMA utilise
+RMSNorm.
+
+\subsection{Encodeur : DINOv2}
+\label{sec:dinov2}
+
+DINOv2 appartient à une famille de foundation models développée par Meta~\cite{meta2025}. C'est un modèle
+de vision puissant pour l'extraction de caractéristiques, issu d'un entraînement auto-supervisé sur une
+grande quantité d'images. Nous l'utilisons comme encodeur, et sa sortie est transmise à LLaMA. Une image
+en entrée est découpée en patchs, qui passent ensuite à travers les 12~couches de Transformer de DINOv2.
+
+\subsubsection{Entrée}
+\label{sec:input}
+
+La version base de DINOv2 sert de référence dans ce qui suit. Avant d'entrer dans DINOv2, l'image est
+redimensionnée, convertie en tenseur, puis normalisée avec \code{transforms.Compose} de PyTorch :
+
+\begin{lstlisting}
+transforms.Compose([
+    transforms.Resize((224, 224)),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
+])
+\end{lstlisting}
+
+Une image RGB devient un tenseur de forme $(3,224,224)$, où 3 est le nombre de canaux. Les valeurs sont
+converties en flottants, centrées autour de zéro et mises à l'échelle. Cet extrait utilise les moyennes
+et les écarts-types d'ImageNet, comme les expériences sur le learning rate (\cref{fig:lr}), sur le nombre
+de couches (\cref{fig:layers}) et sur la dégradation des images (\cref{fig:degradation}). Les autres
+expériences, plus anciennes, utilisent une moyenne et un écart-type de \num{0.5} pour chaque canal.
+
+\subsubsection{Projection}
+\label{sec:projection}
+
+La couche \code{torch.nn.Conv2d} transforme l'image en tokens. Même si l'on parle de convolution, il
+s'agit en réalité d'une corrélation croisée, car le noyau n'est pas inversé. Cette version est plus simple
+à calculer et plus naturelle pour apprendre des motifs dans une image. Les noyaux sont des poids appris
+pendant l'entraînement.\footnote{Dans notre modèle, DINOv2 est gelé : ses poids ne changent plus.}
+
+DINOv2 applique un filtre de $14\times14$ pixels avec un pas de 14~pixels et projette chaque fenêtre dans
+un espace de dimension~768 :
+\begin{lstlisting}
+Conv2d(3, 768, kernel_size=(14, 14), stride=(14, 14))
+\end{lstlisting}
+Chaque noyau effectue une multiplication élément par élément avec la fenêtre actuelle, puis une somme.
+Une fenêtre de forme $(3,14,14)$ devient ainsi un vecteur de dimension~768 (\cref{fig:kernel}). Une image
+de $224\times224$~pixels donne $16\times16=256$ vecteurs de ce type. Un token de classe est ensuite ajouté
+au début de la séquence et capture une représentation globale de l'image.
+
+\begin{figure}[htbp]
+  \centering
+  \input{diagrams/kernel}
+  \caption{Projection des fenêtres de l'image en tokens.}
+  \label{fig:kernel}
+\end{figure}
+
+\subsubsection{Couches de DINOv2}
+\label{sec:dinov2-layers}
+
+DINOv2 empile 12~couches de Transformer de structure identique (\cref{fig:dinov2}). Dans chacune d'elles,
+les tokens échangent des informations grâce aux matrices $Q$, $K$ et~$V$ et aux autres paramètres
+entraînés.
+
+\begin{figure}[htbp]
+  \centering
+  \input{diagrams/dinov2}
+  \caption{Architecture de DINOv2, illustrée sur $n$ images de $70\times70$ pixels.}
+  \label{fig:dinov2}
+\end{figure}
+
+\subsection{Décodeur : LLaMA}
+\label{sec:llama}
+
+Dans notre modèle, LLaMA interprète les caractéristiques extraites par DINOv2. Contrairement à DINOv2, il
+n'est pas utilisé dans sa version préentraînée : ses poids sont appris au cours de l'entraînement. La
+\cref{fig:llama} montre son architecture générale. Le modèle reçoit les tokens produits par DINOv2, suivis
+de tokens additionnels appris. Ces tokens intermédiaires laissent au modèle la place d'une réflexion plus
+longue et plus approfondie, dont la conclusion se lit sur le dernier token. Ce dernier token sert ensuite
+à la classification. Comme la tâche est une classification et qu'aucun texte n'est généré, la tête de
+prédiction du langage (LM head), qui prédit le mot suivant, est retirée.
+
+LLaMA possède plusieurs hyperparamètres, et nous n'en fixons que deux : le nombre de couches cachées
+(\code{num\_hidden\_layers}) et leur taille (\code{hidden\_size}). Les autres gardent les valeurs par
+défaut de \code{LlamaConfig}, en particulier 32~têtes d'attention et une couche feed-forward de largeur
+\num{11008}. Lorsque les tokens de DINOv2 n'ont pas la dimension attendue par LLaMA, une couche linéaire
+fait le passage de l'une à l'autre (\cref{fig:adapter}). Cette couche ajoute de la complexité au modèle et
+peut ralentir sa convergence, il faut donc bien choisir le nombre d'epochs. Dans toutes les expériences de
+ce rapport, les deux dimensions sont égales et cette couche n'est pas utilisée.
+
+\begin{figure}[htbp]
+  \centering
+  \input{diagrams/adapter}
+  \caption{Couche linéaire entre DINOv2 et LLaMA.}
+  \label{fig:adapter}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \input{diagrams/llama}
+  \caption{Architecture de LLaMA, illustrée sur la sortie de la \cref{fig:dinov2}.}
+  \label{fig:llama}
+\end{figure}
