@@ -1,3 +1,41 @@
+# data, weights and run outputs: kept on the cluster, see README
 DATA/
-utils.py
+checkpoints/
+outputs/
 wandb/
+*.pt
+*.pth
+*.safetensors
+
+# logs and generated plots
+oldlogs/
+slurm-*.out
+PLOTS/
+tsne_log/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+
+# latex build files
+report/build/
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.lof
+*.lot
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+
+# editors and os
+.vscode/
+.idea/
+.DS_Store
