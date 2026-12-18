@@ -9,7 +9,9 @@ scratch reads them together with a few learnable tokens and classifies the image
 last output token. We measure its accuracy on seven generators, its transfer to unseen
 generators, and its behavior on noisy and compressed images.
 
-**[Read the thesis (PDF)](report/thesis_en.pdf)**
+**Read the thesis: [English](report/thesis_en.pdf) | [French](report/thesis_fr.pdf)**
+
+Both versions have the same content.
 
 ## Key results
 
@@ -62,7 +64,7 @@ noise, where its accuracy falls to 50%.
 ├── results/                  numbers behind the thesis figures, as CSV
 ├── analysis/                 SLURM logs to CSV, CSV to figures
 ├── docs/figures/             images of this README
-└── report/                   LaTeX source and PDF of the thesis
+└── report/                   thesis in English and French, LaTeX source
 ```
 
 ## Data
@@ -130,8 +132,9 @@ small differences.
 The figures and the report do not need a GPU:
 
 ```bash
-python analysis/plot_figures.py                        # report/figures/*.pdf from results/*.csv
-cd report && latexmk thesis.tex                        # English version, report/build/thesis.pdf
+python analysis/plot_figures.py --language en     # report/figures/en from results/*.csv
+python analysis/plot_figures.py --language fr     # same figures with French labels
+cd report && latexmk                              # report/build/thesis_en.pdf and thesis_fr.pdf
 ```
 
 ## Citation
