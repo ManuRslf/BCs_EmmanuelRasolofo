@@ -1,605 +1,358 @@
-"""
-CE FICHIER CONTIENT ESSENTIELLEMENT L'INTEGRALITé DES FONCTIONS POUR L'ENTRAINEMENT UNIVARIé
-COMME LA VARIATION DES NOMBRES DE TOKENS AJOUTé, LE NOMBRE DE COUCHE CACHé DE LLAMA,..
+"""Training, evaluation and the experiments of the thesis.
+
+Every experiment varies one quantity of a `Config` and writes one row per
+evaluation to a CSV file, so that figures never depend on hand-copied numbers.
 """
 
+import csv
+import random
+from dataclasses import asdict, replace
 
-import os
-import time
+import numpy as np
 import torch
+from sklearn.metrics import accuracy_score, classification_report, precision_recall_fscore_support
 from torch import nn
 from torch.optim import Adam, AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from torch.utils.data import DataLoader
-import torchvision.transforms as transforms
-from torchvision.datasets import ImageFolder
-import matplotlib.pyplot as plt
-from sklearn.metrics import accuracy_score, classification_report
 from transformers import LlamaConfig
-import wandb
-import numpy as np
-from configs import Config
-import CustomClassifier
-from image_util import load_tinygen_image, print_verbose
-from configs import gaussianTF
-from configs import jpegTF
 
-MODEL_NAMES = ['biggan', 'vqdm', 'sdv5', 'wukong', 'adm', 'glide', 'midjourney']
+from configs import AI_LABEL, CLASS_NAMES, GENERATORS, Config
+from CustomClassifier import CustomClassifier
+from image_util import build_transform, load_tinygen_image, plot_token_tsne
 
-def train_model(model_name:str,
-                dataloader_train:DataLoader,
-                additional_tokens:int,
-                wandb_log:bool,
-                decreasing_lr:bool,
-                device: torch.device,
-                tsne:bool=False,
-                dataloader_test=None):
-    '''
-    Fonction d'entrainement pour les paramètres donnés    
-    '''
-    print(f"Entraînement avec {additional_tokens} tokens additionnels")
-    
-    llama_config = LlamaConfig(num_hidden_layers=Config.NUM_HIDDEN_LAYER_LLMA_LAB, 
-                               hidden_size=Config.HIDDEN_SIZE_LAB)
-    model = CustomClassifier.CustomClassifier(
-        llama_config, 
-        dinov2_name=Config.DINOV2_NAME, 
-        hidden_size=Config.HIDDEN_SIZE_LAB,
-        additional_tokens=additional_tokens
-    ).to(device)
-    
+RESULT_FIELDS = (
+    'experiment', 'train_generator', 'test_generator', 'normalization', 'dinov2_name',
+    'num_layers', 'hidden_size', 'additional_tokens', 'batch_size', 'epochs',
+    'cosine_annealing', 'repeat', 'seed', 'noise_std', 'jpeg_quality',
+    'accuracy', 'precision_ai', 'recall_ai', 'f1_ai',
+)
+LOSS_FIELDS = ('experiment', 'train_generator', 'cosine_annealing', 'seed', 'epoch', 'loss')
+
+
+class RunLogger:
+    """Write results to CSV files, with optional checkpoints and wandb logging."""
+
+    def __init__(self, output_dir, checkpoint_dir=None, wandb_run=None):
+        """Create the output folder.
+
+        Args:
+            output_dir (Path): folder receiving ``results.csv`` and ``losses.csv``.
+            checkpoint_dir (Path): folder receiving trained weights, or None to
+                discard them.
+            wandb_run: active wandb run, or None to log to files only.
+        """
+        self.output_dir = output_dir
+        self.checkpoint_dir = checkpoint_dir
+        self.wandb_run = wandb_run
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+    def _append(self, file_name, fields, row):
+        path = self.output_dir / file_name
+        is_new = not path.exists()
+        # reopened for each row so that nothing is lost when a job hits its time limit
+        with path.open('a', newline='') as file:
+            writer = csv.DictWriter(file, fields)
+            if is_new:
+                writer.writeheader()
+            writer.writerow(row)
+
+    def log_result(self, config: Config, train_generator: str, test_generator: str,
+                   metrics: dict, repeat: int = 0, noise_std=None, jpeg_quality=None):
+        """Record one evaluation.
+
+        Args:
+            config: settings the model was trained with.
+            train_generator: generator of the training images.
+            test_generator: generator of the test images.
+            metrics: output of `test_model`.
+            repeat: index of the repetition, which offsets the seed.
+            noise_std: noise added to the test images, if any.
+            jpeg_quality: compression of the test images, if any.
+        """
+        row = {field: getattr(config, field) for field in RESULT_FIELDS if hasattr(config, field)}
+        row.update(train_generator=train_generator, test_generator=test_generator,
+                   repeat=repeat, seed=config.seed + repeat,
+                   noise_std=noise_std, jpeg_quality=jpeg_quality, **metrics)
+        self._append('results.csv', RESULT_FIELDS, row)
+        if self.wandb_run:
+            self.wandb_run.log(row)
+
+    def log_losses(self, config: Config, train_generator: str, losses: list):
+        """Record the mean training loss of each epoch.
+
+        Args:
+            config: settings the model was trained with.
+            train_generator: generator of the training images.
+            losses: one value per epoch.
+        """
+        for epoch, loss in enumerate(losses):
+            row = dict(experiment=config.experiment, train_generator=train_generator,
+                       cosine_annealing=config.cosine_annealing, seed=config.seed,
+                       epoch=epoch, loss=loss)
+            self._append('losses.csv', LOSS_FIELDS, row)
+            if self.wandb_run:
+                self.wandb_run.log(row)
+
+    def save_checkpoint(self, model: nn.Module, config: Config, generator: str, repeat: int):
+        """Save the trained weights, if a checkpoint folder was given.
+
+        Args:
+            model: trained classifier.
+            config: settings the model was trained with, saved next to the weights.
+            generator: generator of the training images.
+            repeat: index of the repetition.
+        """
+        if self.checkpoint_dir is None:
+            return
+        # the frozen encoder is left out: it can always be downloaded again
+        weights = {name: tensor for name, tensor in model.state_dict().items()
+                   if not name.startswith('encoder.')}
+        self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        file_name = (f'{generator}_k{config.additional_tokens}_l{config.num_layers}'
+                     f'_h{config.hidden_size}_r{repeat}.pt')
+        torch.save({'config': asdict(config), 'weights': weights}, self.checkpoint_dir / file_name)
+
+
+def get_device() -> torch.device:
+    """Return the GPU when one is available, the CPU otherwise."""
+    return torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+
+
+def set_seed(seed: int):
+    """Seed the Python, NumPy and PyTorch generators.
+
+    Args:
+        seed: value given to every generator.
+    """
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+
+def make_dataloader(config: Config, generator: str, split: str, **degradation) -> DataLoader:
+    """Build the dataloader of one split.
+
+    Args:
+        config: provides the image size, normalization, batch size and workers.
+        generator: name of the generator.
+        split: 'train' (shuffled) or 'test' (fixed order).
+        degradation: `noise_std` or `jpeg_quality`, see `build_transform`.
+
+    Returns:
+        Loader of batches of shapes (B, 3, H, W) and (B,).
+    """
+    transform = build_transform(config.image_size, config.normalization, **degradation)
+    dataset = load_tinygen_image(generator, split, transform)
+    is_train = split == 'train'
+    return DataLoader(dataset, batch_size=config.batch_size, shuffle=is_train,
+                      num_workers=config.num_workers, pin_memory=is_train)
+
+
+def build_model(config: Config) -> CustomClassifier:
+    """Instantiate the classifier described by `config`.
+
+    Args:
+        config: provides the encoder, the decoder size and the token count.
+
+    Returns:
+        Model on the CPU, with a randomly initialized decoder.
+    """
+    llama_config = LlamaConfig(num_hidden_layers=config.num_layers,
+                               hidden_size=config.hidden_size)
+    return CustomClassifier(llama_config, config.dinov2_name,
+                            config.additional_tokens, config.use_adapter)
+
+
+def train_model(config: Config, dataloader: DataLoader, repeat: int = 0, on_epoch_end=None):
+    """Train a new model.
+
+    Args:
+        config: settings of the model and of the optimization.
+        dataloader: training batches.
+        repeat: index of the repetition; repetition r uses seed ``config.seed + r``.
+        on_epoch_end: function called with (model, epoch) after each epoch, and once
+            with epoch -1 before training.
+
+    Returns:
+        tuple: the trained model and the list of mean losses, one per epoch.
+    """
+    # seeding here makes each training independent of the ones run before it
+    set_seed(config.seed + repeat)
+    device = get_device()
+    model = build_model(config).to(device)
     loss_fn = nn.CrossEntropyLoss()
-    
-    if decreasing_lr:
-        optimizer = AdamW(model.parameters(), lr=Config.LR_LAB)
-        scheduler = CosineAnnealingLR(optimizer, T_max=Config.EPOCHS_LAB * len(dataloader_train))
-    else:
-        optimizer = torch.optim.Adam(model.parameters(), lr=Config.LR_LAB)
-        scheduler = None
-    
-    print("TRAINING...")
-    
-    if tsne:
-        # visualisation du dernier token qui est initialisé aleatoirement
-        model.visualize_emb_class(model_name, dataloader_test, device, -1)
-    timestamp = time.strftime("%Y%m%d-%H%M%S")
 
-    for epoch in range(Config.EPOCHS_LAB):
+    if config.cosine_annealing:
+        optimizer = AdamW(model.parameters(), lr=config.learning_rate)
+        # stepped after every batch, hence a period counted in batches
+        scheduler = CosineAnnealingLR(optimizer, T_max=config.epochs * len(dataloader))
+    else:
+        # the constant-rate baseline of the thesis was trained with adam, not adamw
+        optimizer = Adam(model.parameters(), lr=config.learning_rate)
+        scheduler = None
+
+    print(f'training: {config.additional_tokens} additional tokens, '
+          f'{config.num_layers} layers of size {config.hidden_size}, repeat {repeat}')
+    if on_epoch_end:
+        on_epoch_end(model, -1)
+
+    losses = []
+    for epoch in range(config.epochs):
         total_loss = 0.0
-        count = 0
-        for inputs, labels in dataloader_train:
-            inputs, labels = inputs.to(device), labels.to(device)
+        for images, labels in dataloader:
+            images, labels = images.to(device), labels.to(device)
             optimizer.zero_grad()
-            outputs = model(inputs)
-            loss = loss_fn(outputs, labels)
+            loss = loss_fn(model(images), labels)
             loss.backward()
             optimizer.step()
             if scheduler:
                 scheduler.step()
             total_loss += loss.item()
-            count += 1
-        avg_loss = total_loss / count
-        
-        # log tsne representation dans les dossiers
-        if tsne and epoch % 5 == 0:
-            model.visualize_emb_class(model_name, dataloader_test, device, epoch)
-        
-        if wandb_log:
-            
-            #wandb.log({f"Train/Loss{timestamp}": avg_loss, "epoch": epoch})
-            pass
-        
-        #decommenter pour voir loss
-        print(f"Epoch {epoch} - Loss moyenne: {avg_loss}")
-    print("Entraînement terminé.")
-    return model
+        losses.append(total_loss / len(dataloader))
+        print(f'epoch {epoch}: mean loss {losses[-1]}')
+        if on_epoch_end:
+            on_epoch_end(model, epoch)
+    return model, losses
 
 
+@torch.no_grad()
+def test_model(model: nn.Module, dataloader: DataLoader) -> dict:
+    """Evaluate a model; generated images are the positive class.
 
-def train_model_llama_params(model_name:str,
-                dataloader_train:DataLoader,
-                num_hidden_layer:int,
-                hidden_size:int,
-                wandb_log:bool,
-                decreasing_lr:bool,
-                device: torch.device,
-                tsne:bool=False,
-                dataloader_test=None,
-                EPOCHS:int=Config.EPOCHS_LAB
-                ):
-    '''
-    Fonction d'entrainement pour les paramètres donnés    
-    '''
-    print(f"[{model_name}]Entraînement avec {num_hidden_layer} couche de llama et de tailles {hidden_size} pour chaque couches")
-    
-    llama_config = LlamaConfig(num_hidden_layers=num_hidden_layer, 
-                               hidden_size=hidden_size)
-    model = CustomClassifier.CustomClassifier(
-        llama_config, 
-        dinov2_name=Config.DINOV2_NAME, 
-        hidden_size=hidden_size,
-        additional_tokens=Config.add_tokens_lab
-    ).to(device)
-    
-    loss_fn = nn.CrossEntropyLoss()
-    
-    if decreasing_lr:
-        optimizer = AdamW(model.parameters(), lr=Config.LR_LAB)
-        scheduler = CosineAnnealingLR(optimizer, T_max=Config.EPOCHS_LAB * len(dataloader_train))
-    else:
-        optimizer = torch.optim.Adam(model.parameters(), lr=Config.LR_LAB)
-        scheduler = None
-    
-    print("TRAINING...")
-    
-    if tsne:
-        # visualisation du dernier token qui est initialisé aleatoirement
-        model.visualize_emb_class(dataloader_test, device, -1)
+    Args:
+        model: classifier returning logits of shape (B, 2).
+        dataloader: test batches.
 
-    for epoch in range(EPOCHS):
-        total_loss = 0.0
-        count = 0
-        for inputs, labels in dataloader_train:
-            inputs, labels = inputs.to(device), labels.to(device)
-            optimizer.zero_grad()
-            outputs = model(inputs)
-            loss = loss_fn(outputs, labels)
-            loss.backward()
-            optimizer.step()
-            if scheduler:
-                scheduler.step()
-            total_loss += loss.item()
-            count += 1
-        avg_loss = total_loss / count
-        
-        # log tsne representation dans les dossiers
-        if tsne and epoch % 5 == 0:
-            model.visualize_emb_class(dataloader_test, device, epoch)
-        
-        if wandb_log:
-            # wandb.log({"Train/Loss": avg_loss, "epoch": epoch})
-            pass
-        
-        #decommenter pour voir loss
-        print(f"Epoch {epoch} - Loss moyenne: {avg_loss}")
-    print("Entraînement terminé.")
-    return model
-
-
-def test_model(dataloader_test:DataLoader, device:torch.device, model:nn.Module, verbose:bool = True):
-    """
-    Test le model par rapport à un dataset
+    Returns:
+        dict: accuracy, and precision, recall and F1 of the 'ai' class, in [0, 1].
     """
     model.eval()
-    predictions = []
-    true_labels = []
-    with torch.no_grad():
-        for inputs, labels in dataloader_test:
-            inputs, labels = inputs.to(device), labels.to(device)
-            outputs = model(inputs)
-            _, preds = torch.max(outputs, 1)
-            predictions.extend(preds.cpu().numpy())
-            true_labels.extend(labels.cpu().numpy())
-    acc = accuracy_score(true_labels, predictions)
-    if verbose:
-        print(f"Accuracy : {acc}")
-        print("Rapport de classification :")
-        print(classification_report(true_labels, predictions, target_names=['ia', 'nature'], zero_division=1))
-        print("-" * 100)
-    return acc
+    device = get_device()
+    predictions, targets = [], []
+    for images, labels in dataloader:
+        predictions.append(model(images.to(device)).argmax(dim=1).cpu())
+        targets.append(labels)
+    predictions, targets = torch.cat(predictions).numpy(), torch.cat(targets).numpy()
 
-def simple_training(model_name:str, additional_token:int, decreasing_lr:bool, device):
-    
-    '''
-    une methode qui effectue un entrainement simple. Utilisé pour visualisation du dernuer token passé apres llama
-    '''
-    
-    train_dataset, test_dataset = load_tinygen_image(model_name, tf=Config.TRANSFORM)
-    
-    print(f"Opération sur {device}")
-    print(f"Dataset utilisé '{model_name}' - Classes: {train_dataset.classes}")
-    '''
-    print_verbose(False, False, f"Resize shape : {Config.RESIZE_SHAPE}",
-                                f"Tokens additionels : {additional_token}",
-                                f"LLaMA hidden size et num layer : {Config.NUM_HIDDEN_LAYER_LLMA_LAB}, {Config.HIDDEN_SIZE_LAB}",
-                                f"DINOv2 model : {Config.DINOV2_NAME}")
-    '''
-    dataloader_train = DataLoader(train_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=True, num_workers=4, pin_memory=True)
-    dataloader_test = DataLoader(test_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=False)
-    
-    model_trained = train_model(model_name,
-                dataloader_train,
-                additional_token,
-                wandb_log=Config.WANDB_LOG,
-                decreasing_lr=decreasing_lr,
-                device=device,
-                tsne=Config.TSNE_LOG,
-                dataloader_test=dataloader_test)
-    
-    return model_trained
+    # zero_division=1: a model that never predicts 'ai' gets a precision of 1
+    precision, recall, f1, _ = precision_recall_fscore_support(
+        targets, predictions, labels=[AI_LABEL], average=None, zero_division=1)
+    accuracy = accuracy_score(targets, predictions)
+    print(f'accuracy: {accuracy}')
+    print(classification_report(targets, predictions, target_names=CLASS_NAMES, zero_division=1))
+    return dict(accuracy=accuracy, precision_ai=precision[0], recall_ai=recall[0], f1_ai=f1[0])
 
-def run_experiment_tokens(model_name:str, save_image:bool, wandb_log:bool, decreasing_lr:bool):
-    '''
-    Experimentations: variation du nombre de tokens additionels
-    '''
-    print("\033[93m \n\nENTRAINEMENT: VARIAtION DU NOMBRE DE TOKENS\n\n \033[0m")
 
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    train_dataset, test_dataset = load_tinygen_image(model_name, tf=Config.TRANSFORM)
-    
-    print(f"Opération sur {device}")
-    print(f"Dataset utilisé '{model_name}' - Classes: {train_dataset.classes}")
-    
-    dataloader_train = DataLoader(train_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=True, num_workers=4, pin_memory=True)
-    dataloader_test = DataLoader(test_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=False)
-    timestamp = time.strftime("%Y%m%d-%H%M%S")
-    
-    accuracy_list = []
-    
-    # on fait la moyenne pour k iterations
-    means = []
-    iterations = Config.ITERATION
-    
-    
-    for tokens in Config.ADD_TOKENS_LAB:
-        means = []
-        
-        print("-" * 100)
-        
-        if iterations > 1:
-            for it in range(iterations): 
-                model = train_model(model_name, dataloader_train, tokens, wandb_log, decreasing_lr, device)
-                acc = test_model(dataloader_test, device, model)
-                means.append(acc)
-                
-            
-                print(f"iteration {it}, {model_name}: acc {means[-1]}")
-            if wandb_log:
-                wandb.log({f"Accuracy/{model_name}": np.mean(np.array(means)), "tokens": tokens})
-            print(f"accuracy mean: {np.mean(np.array(means))}")
+def _run_sweep(config: Config, variants: list, logger: RunLogger, on_trained):
+    """Train each variant on each generator, `config.repeats` times.
 
-                
-        else:
-            model = train_model(model_name, dataloader_train, tokens, wandb_log, decreasing_lr, device)
-            acc = test_model(dataloader_test, device, model)
-            
-            if wandb_log:
-                wandb.log({f"Accuracy/{model_name}": acc, "tokens": tokens})
-            accuracy_list.append(acc)
-            print(f"accuracy mean: {acc}")        
-    
-    if save_image:
-        if not os.path.exists('PLOTS'):
-            os.makedirs('PLOTS')
-        file_name = f'PLOTS/accuracyplot_{timestamp}.png'
-        plt.figure(figsize=(11, 11))
-        plt.plot(Config.ADD_TOKENS_LAB, accuracy_list, label='Accuracy_token')
-        plt.legend()
-        plt.grid()
-        plt.savefig(file_name)
-    return accuracy_list
-
-def test_other_dataset(device:torch.device, model:nn.Module, verbose:bool = True):
+    Args:
+        config: provides the generators, the repetitions and the data settings.
+        variants: list of `Config`, one per value of the swept quantity.
+        logger: destination of the results.
+        on_trained: function called with (model, variant, generator, repeat).
     """
-    Test le model par rapport à un dataset
-    """
-    model.eval()
-    predictions = []
-    true_labels = []
-    
-    MODEL_NAMES = ['biggan', 'vqdm', 'sdv5', 'wukong', 'adm', 'glide', 'midjourney']
-    
-    # tous les dataloaders de chaque datasets
-    model_dataloaders = {
-        i : load_tinygen_image(i, tf=Config.TRANSFORM)[1] for i in MODEL_NAMES
-    }
-    accuracy_result = dict.fromkeys(MODEL_NAMES, None)
-    
-    for name, dataset in model_dataloaders.items():
-        predictions = []
-        true_labels = []
-        
-        dataloader = DataLoader(dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=False)
-        
-        with torch.no_grad():
-            for inputs, labels in dataloader:
-                inputs, labels = inputs.to(device), labels.to(device)
-                outputs = model(inputs)
-                _, preds = torch.max(outputs, 1)
-                predictions.extend(preds.cpu().numpy())
-                true_labels.extend(labels.cpu().numpy())
-                
-        acc = accuracy_score(true_labels, predictions)
-        
-        accuracy_result[name] = acc
-        
-        if verbose:
-            print(f"Accuracy : {acc} avec le dataset --------------------> {name}")
-            print("Rapport de classification :")
-            print(classification_report(true_labels, predictions, target_names=['ia', 'nature'], zero_division=1))
-            print("-" * 100)
-    return accuracy_result
-
-def cross_model(model_name:str, wandb_log:bool, decreasing_lr:bool):
-    '''
-    Training: une dataset en particulier, Test: evalu sa performance par rapport au autre modéle
-    '''
-    print("\033[93m \n\nENTRAINEMENT: CROSS GENRATOR IMAGE CLASSIFICATION\n\n \033[0m")
-
-    
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    
-    # dataloaders du model actuel
-    train_dataset, _ = load_tinygen_image(model_name, tf=Config.TRANSFORM)
-    
-    print(f"Opération sur {device}")
-    print(f"Dataset utilisé '{model_name}' - Classes: {train_dataset.classes} -> perf_inter_model")
-    
-    dataloader_train = DataLoader(train_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=True, num_workers=4, pin_memory=True)
-    timestamp = time.strftime("%Y%m%d-%H%M%S")
-    
-    
-    for tokens in Config.ADD_TOKENS_LAB_perf:      
-          
-        print("-" * 100)
-        
-        model = train_model(model_name, dataloader_train, tokens, wandb_log, decreasing_lr, device)
-        
-        ACCs = test_other_dataset(device=device, model=model)
-        
-        
-        for name, accuracy in ACCs.items():
-            
-            print(f"Accuracy {model_name} avec le dataset {name} = {accuracy}")
-            
-            if wandb_log:
-                wandb.log({f"Accuracy_cross_model{model_name}/{name}": accuracy, "tokens": tokens})
-        
-def run_experiment_llama(model_name:str, wandb_log:bool, decreasing_lr:bool):
-    '''
-    Experimentations: entrainement avec hyperparametre univarié sur la variation des parametre de llama 
-    tel que le nombres de couche caché
-    '''
-    print("\033[93m \n\nENTRAINEMENT: VARIAtION DU NOMBRE DE COUCHES CACHEES DE LLAMA\n\n \033[0m")
-
-    print("\n\nCECI EST UN ENTRAINEMENT EN VARIANT LE NOMBRE DE COUCHES CACHEES DE LLAMA\n\n")
-    
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    train_dataset, test_dataset = load_tinygen_image(model_name, tf=Config.TRANSFORM)
-    
-    print(f"Opération sur {device}")
-    print(f"Dataset utilisé '{model_name}' - Classes: {train_dataset.classes}")
-    
-    dataloader_train = DataLoader(train_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=True, num_workers=4, pin_memory=True)
-    dataloader_test = DataLoader(test_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=False)
-    timestamp = time.strftime("%Y%m%d-%H%M%S")
-    
-    accuracy_list = []
-    
-    # on fait la moyenne pour k iterations
-    means = []
-    iterations = Config.ITERATION
-    
-    for num_hidden_layer in Config.NHL_LAB:
-        means = []
-        
-        print("-" * 100)
-        
-        if iterations > 1:
-            for it in range(iterations): 
-                # on procède à l'entrainement et on recupère le modèle entrainé qu'on fait tester dans les validations sets
-                model = train_model_llama_params(model_name, 
-                                                 dataloader_train, 
-                                                 num_hidden_layer, 
-                                                 Config.HIDDEN_SIZE_LAB, 
-                                                 wandb_log, 
-                                                 decreasing_lr, 
-                                                 device)
-                acc = test_model(dataloader_test, device, model)
-                means.append(acc)
-                
-            
-                print(f"iteration {it}, {model_name}: acc {means[-1]}")
-            if wandb_log:
-                wandb.log({f"Accuracy_lnhl/{model_name}": np.mean(np.array(means)), "llama_nhl": num_hidden_layer})
-            print(f"accuracy mean: {np.mean(np.array(means))}")
-
-                
-        else:
-            model = train_model_llama_params(model_name, 
-                                             dataloader_train, 
-                                             num_hidden_layer, 
-                                             Config.HIDDEN_SIZE_LAB, 
-                                             wandb_log, 
-                                             decreasing_lr, 
-                                             device)
-            acc = test_model(dataloader_test, device, model)
-            
-            if wandb_log:
-                wandb.log({f"Accuracy_lnhl/{model_name}": acc, "llama_nhl": num_hidden_layer})
-            accuracy_list.append(acc)
-            print(f"accuracy mean: {acc}")
-    
-    return accuracy_list
-
-def run_experiment_llama2(model_name:str, wandb_log:bool, decreasing_lr:bool):
-    '''
-    Experimentations2: entrainement avec hyperparametre univarié sur la variation des parametre de llama 
-    tel que la taille des couches cachées
-    '''
-    print("\033[93m \n\nENTRAINEMENT: VARIAtION LA TAILLE DE COUCHES CACHEES DE LLAMA\n\n \033[0m")
-
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    train_dataset, test_dataset = load_tinygen_image(model_name, tf=Config.TRANSFORM)
-    
-    print(f"Opération sur {device}")
-    print(f"Dataset utilisé '{model_name}' - Classes: {train_dataset.classes}")
-    
-    dataloader_train = DataLoader(train_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=True, num_workers=4, pin_memory=True)
-    dataloader_test = DataLoader(test_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=False)
-    timestamp = time.strftime("%Y%m%d-%H%M%S")
-    
-    accuracy_list = []
-    
-    # moyenne sur chaque token 
-    means = []
-    iterations = Config.ITERATION
-    
-    for hidden_size, e in zip(Config.HSL_LAB, Config.EPOCHS_HSL):
-        means = []
-        
-        print("-" * 100)
-        
-        if iterations > 1:
-            for it in range(iterations): 
-                # on procède à l'entrainement et on recupère le modèle entrainé qu'on fait tester dans les validations sets
-                model = train_model_llama_params(model_name, 
-                                                 dataloader_train, 
-                                                 Config.NUM_HIDDEN_LAYER_LLMA_LAB, 
-                                                 hidden_size, 
-                                                 wandb_log, 
-                                                 decreasing_lr, 
-                                                 device,
-                                                 EPOCHS=e)
-                acc = test_model(dataloader_test, device, model)
-                means.append(acc)
-                
-            
-                print(f"iteration {it}, {model_name}: acc {means[-1]}")
-            if wandb_log:
-                wandb.log({f"Accuracy_hsl/{model_name}": np.mean(np.array(means)), "llama_hsl": hidden_size})
-            print(f"accuracy mean: {np.mean(np.array(means))}")
-
-                
-        else:
-            model = train_model_llama_params(model_name, 
-                                             dataloader_train, 
-                                             Config.NUM_HIDDEN_LAYER_LLMA_LAB, 
-                                             hidden_size, 
-                                             wandb_log, 
-                                             decreasing_lr, 
-                                             device)
-            acc = test_model(dataloader_test, device, model)
-            
-            if wandb_log:
-                wandb.log({f"Accuracy_hsl/{model_name}": acc, "llama_hsl": hidden_size})
-            accuracy_list.append(acc)
-            print(f"accuracy mean: {acc}")
-    
-    return accuracy_list
+    for generator in config.generators:
+        train_loader = make_dataloader(config, generator, 'train')
+        for variant in variants:
+            for repeat in range(config.repeats):
+                model, losses = train_model(variant, train_loader, repeat)
+                logger.log_losses(replace(variant, seed=variant.seed + repeat), generator, losses)
+                logger.save_checkpoint(model, variant, generator, repeat)
+                on_trained(model, variant, generator, repeat)
 
 
-def run_experiment_gaussian(model_name:str, wandb_log:bool, decreasing_lr:bool):
-    '''
-    Experimentations: ajout de bruits dans les données tests
-    '''
-    print("\033[93m \n\nENTRAINEMENT: AJOUT DE BRUIT GAUSSIEN\n\n \033[0m")
-
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    train_dataset = load_tinygen_image(model_name, tf=Config.TRANSFORM, get='train')
-    
-
-    print(f"Opération sur {device}")
-    print(f"Dataset utilisé '{model_name}' - Classes: {train_dataset.classes}")
-    
-    dataloader_train = DataLoader(train_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=True, num_workers=4, pin_memory=True)
-    timestamp = time.strftime("%Y%m%d-%H%M%S")
-
-    accuracy_list = []
-    
-
-    print("-" * 100)
-    
-    model = train_model(model_name, dataloader_train, Config.add_tokens_lab, wandb_log, decreasing_lr, device)
-    print("Test...")
-    for std in Config.STD_GAUSSIAN_NOISE:
-        print(f"STD -> {std}")
-        
-        TF = gaussianTF(mean=0, std=std)
-        
-        test_dataset = load_tinygen_image(model_name, tf=TF, get='test')
-        dataloader_test = DataLoader(test_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=False)
-
-        acc = test_model(dataloader_test, device, model)        
-        if wandb_log:
-            wandb.log({f"Accuracy_gaussian/{model_name}{timestamp}": acc, "std_gaussian_noise": std})
-        accuracy_list.append(acc)
-        
-        print(f"accuracy : {acc}")  
-              
-    return accuracy_list
-
-def run_experiment_quality(model_name:str, wandb_log:bool, decreasing_lr:bool):
-    '''
-    Experimentations: effet sur l'accuracy par rapport à la dégradation de l'image dans les test
-    '''
-    print("\033[93m \n\nENTRAINEMENT: DEGRADATION DE LA QUALITé\n\n \033[0m")
-
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    train_dataset = load_tinygen_image(model_name, tf=Config.TRANSFORM, get='train')
-    
-
-    print(f"Opération sur {device}")
-    print(f"Dataset utilisé '{model_name}' - Classes: {train_dataset.classes}")
-    
-    dataloader_train = DataLoader(train_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=True, num_workers=4, pin_memory=True)
-    timestamp = time.strftime("%Y%m%d-%H%M%S")
-
-    accuracy_list = []
-    
-
-    print("-" * 100)
-    
-    model = train_model(model_name, dataloader_train, Config.add_tokens_lab, wandb_log, decreasing_lr, device)
-    print("Test...")
-    for quality in Config.QUALITY_JPEG_COMPRESSION:
-        print(f"Quality -> {quality}")
-        
-        TF = jpegTF(quality=quality)
-        
-        test_dataset = load_tinygen_image(model_name, tf=TF, get='test')
-        dataloader_test = DataLoader(test_dataset, batch_size=Config.BATCH_SIZE_LAB, shuffle=False)
-
-        acc = test_model(dataloader_test, device, model)        
-        if wandb_log:
-            wandb.log({f"Accuracy_jpegcomp/{model_name}{timestamp}": acc, "quality": quality})
-        accuracy_list.append(acc)
-        
-        print(f"accuracy : {acc}")  
-              
-    return accuracy_list
+def _same_generator_evaluation(config: Config, logger: RunLogger):
+    """Return a callback testing a model on the generator it was trained on."""
+    def evaluate(model, variant, generator, repeat):
+        metrics = test_model(model, make_dataloader(config, generator, 'test'))
+        logger.log_result(variant, generator, generator, metrics, repeat)
+    return evaluate
 
 
-if __name__ == '__main__':
+def run_tokens(config: Config, logger: RunLogger):
+    """Vary the number of additional tokens."""
+    variants = [replace(config, additional_tokens=k) for k in config.additional_tokens_grid]
+    _run_sweep(config, variants, logger, _same_generator_evaluation(config, logger))
 
 
-
-    timestamp = time.strftime("%Y%m%d-%H%M%S")
-    print(f"Date d'entraînement: {timestamp}")
-    print("Mode:", "debug" if Config.DEBUG else "run")
-    print_verbose()
-    
-    if Config.WANDB_LOG:
-        wandb.init(
-            project="Encoder-DecoderProject",
-            name=f"AT ALL R{Config.RESIZE_SHAPE} dataset {timestamp}",
-            config={"architecture": "dinov2plusllma"}
-        )
+def run_num_layers(config: Config, logger: RunLogger):
+    """Vary the number of LLaMA layers."""
+    variants = [replace(config, num_layers=n) for n in config.num_layers_grid]
+    _run_sweep(config, variants, logger, _same_generator_evaluation(config, logger))
 
 
-        wandb.define_metric("tokens")
-        wandb.define_metric("Accuracy/*", step_metric="tokens")
-        
-    
-    
-    for model in MODEL_NAMES:
+def run_hidden_size(config: Config, logger: RunLogger):
+    """Vary the LLaMA width, with a number of epochs adapted to each width."""
+    variants = [replace(config, hidden_size=size, epochs=epochs)
+                for size, epochs in zip(config.hidden_size_grid, config.epochs_grid)]
+    _run_sweep(config, variants, logger, _same_generator_evaluation(config, logger))
 
-        run_experiment_tokens(model, Config.SAVE_IMAGE, Config.WANDB_LOG, Config.DECREASING_LR_LAB)
-        
-    if Config.WANDB_LOG:
-        wandb.finish()
-        
-        
-        
-        
-        
+
+def run_cross_generator(config: Config, logger: RunLogger):
+    """Train on one generator and test on all of them, for each token count."""
+    def evaluate(model, variant, generator, repeat):
+        for test_generator in GENERATORS:
+            print(f'{generator} -> {test_generator}')
+            metrics = test_model(model, make_dataloader(config, test_generator, 'test'))
+            logger.log_result(variant, generator, test_generator, metrics, repeat)
+
+    variants = [replace(config, additional_tokens=k) for k in config.additional_tokens_grid]
+    _run_sweep(config, variants, logger, evaluate)
+
+
+def run_degradation(config: Config, logger: RunLogger):
+    """Train on clean images, then test on noisy or compressed ones."""
+    levels = ([{'noise_std': std} for std in config.noise_std_grid]
+              + [{'jpeg_quality': quality} for quality in config.jpeg_quality_grid])
+
+    def evaluate(model, variant, generator, repeat):
+        for level in levels:
+            print(f'{generator}: {level}')
+            metrics = test_model(model, make_dataloader(config, generator, 'test', **level))
+            logger.log_result(variant, generator, generator, metrics, repeat, **level)
+
+    _run_sweep(config, [config], logger, evaluate)
+
+
+def run_lr_schedule(config: Config, logger: RunLogger):
+    """Compare a constant learning rate with cosine annealing."""
+    variants = [replace(config, cosine_annealing=value) for value in (False, True)]
+    _run_sweep(config, variants, logger, _same_generator_evaluation(config, logger))
+
+
+def run_tsne(config: Config, logger: RunLogger):
+    """Plot the t-SNE projection of the last token while the model trains."""
+    device = get_device()
+    for generator in config.generators:
+        train_loader = make_dataloader(config, generator, 'train')
+        plotted_loader = make_dataloader(config, generator, config.tsne_split)
+
+        def plot(model, epoch):
+            if epoch != -1 and epoch % config.tsne_every:
+                return
+            embeddings, labels = [], []
+            with torch.no_grad():
+                for images, batch_labels in plotted_loader:
+                    embeddings.append(model.embed(images.to(device)).cpu())
+                    labels.append(batch_labels)
+            name = 'before training' if epoch == -1 else f'epoch {epoch}'
+            plot_token_tsne(torch.cat(embeddings).numpy(), torch.cat(labels).numpy(),
+                            f'{generator}, {config.tsne_split} images, {name}',
+                            logger.output_dir / f'tsne_{generator}_{config.tsne_split}_{epoch}.pdf')
+
+        _, losses = train_model(config, train_loader, on_epoch_end=plot)
+        logger.log_losses(config, generator, losses)
+
+
+EXPERIMENTS = {
+    'tokens': run_tokens,
+    'num_layers': run_num_layers,
+    'hidden_size': run_hidden_size,
+    'cross_generator': run_cross_generator,
+    'gaussian_noise': run_degradation,
+    'jpeg': run_degradation,
+    'lr_schedule': run_lr_schedule,
+    'tsne': run_tsne,
+}

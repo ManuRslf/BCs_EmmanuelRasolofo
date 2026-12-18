@@ -1,0 +1,5 @@
+# every path used by the project; relative entries are resolved from the repository root.
+# an environment variable overrides an entry: BCS_DATA_ROOT, BCS_CHECKPOINT_DIR, BCS_OUTPUT_DIR.
+data_root: DATA
+checkpoint_dir: checkpoints
+output_dir: outputs
