@@ -10,6 +10,12 @@ like extra time for reflection, as in the reasoning of a living being. The model
 compression but sensitive to Gaussian noise, which disturbs the analysis and, in some trainings, does
 so even at a low level.
 
+Three limits should be kept in mind. First, all the accuracies are measured on the test images,
+without a separate validation set, so a setting chosen from these results may look slightly better
+than it is. Second, apart from the repeated experiments on Midjourney, each setting was trained only
+once, while repeated trainings have a standard deviation of 0.5 to 0.8~points. Third, all the real
+images come from ImageNet, so we do not know how the model behaves on other photographs.
+
 An important question now arises. How would the model react if an AI had modified only part of an
 image? Could it adapt its reasoning to a partially artificial image and use the alteration as a clue?
 In the longer term, generative models may produce images so faithful that even their frequency

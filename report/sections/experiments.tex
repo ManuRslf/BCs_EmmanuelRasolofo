@@ -2,13 +2,14 @@
 \label{sec:experiments}
 
 The computations were carried out at the University of Geneva on the HPC cluster
-Bamboo~\cite{unige2024hpc}, with \qty{32}{GB} of RAM and 4~CPU cores. Simple trainings used an RTX~3090
+Bamboo~\cite{unige2024hpc}, with \qty{32}{GB} of RAM and 4~CPU cores. Light trainings used an RTX~3090
 GPU, and those that needed more resources used an A100. Some metrics were logged with Weights \&
-Biases~\cite{biewald2020wandb}.
+Biases~\cite{biewald2020wandb}. The models minimize the cross-entropy loss with the AdamW optimizer and
+the schedule described below, except where stated.
 
 \paragraph{Learning-rate schedule.}
 The scheduler \code{CosineAnnealingLR} lowers the learning rate during training: slowly at first,
-faster halfway through, then slowly again towards the end. This helps the model to settle and
+faster halfway through, then slowly again toward the end. This helps the model to settle and
 converge. The learning rate at step~$t$ is
 \begin{equation}
   \eta_t = \eta_{\min}+\frac{1}{2}(\eta_{\max}-\eta_{\min})
@@ -132,7 +133,6 @@ deviations below \qty{0.8}{\percent} (\cref{fig:tokens-repeated}).
   \label{fig:tokens-repeated}
 \end{figure}
 
-\FloatBarrier
 \subsubsection{Size of LLaMA}
 \label{sec:layers}
 
@@ -174,14 +174,14 @@ than the standard deviation between trainings, which lies between \qty{0.6}{\per
   \label{fig:layers}
 \end{figure}
 
-\FloatBarrier
 \subsection{Cross-generator image classification}
 \label{sec:cross-generator}
 
 This section evaluates models trained on one generator when they face images from another one. Some
 pairs transfer well. Trained on SD~v1.5 and tested on Wukong, the model reaches a recall of
-\qty{81}{\percent}, a precision of \qty{88}{\percent} and an accuracy of \qty{85}{\percent}
-(\cref{fig:recall,fig:precision}).
+\qty{81}{\percent}, a precision of
+\qty{88}{\percent} and an accuracy of \qty{85}{\percent}
+(\cref{fig:recall,fig:precision,fig:cross-accuracy}).
 
 \subsubsection{Definitions}
 \label{sec:definitions}
@@ -254,22 +254,22 @@ outside ADM.
   \label{fig:recall}
 \end{figure}
 
-The precision is better than the recall, because the real images of all the datasets come from a
-similar source. Few of them are therefore mistaken for generated images. Some models, such as those
+The precision is generally better than the recall, because the real images of all the datasets come from
+the same source, ImageNet. Few of them are therefore mistaken for generated images. Some models, such as those
 trained on Wukong, GLIDE or BigGAN, reach a high precision on several datasets
 (\cref{fig:precision}). When the recall is close to~0, as for the model trained on ADM, the precision
 rests on a handful of predictions and is not informative. \Cref{fig:f1} summarizes both metrics.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{cross_precision}
+  \includegraphics[width=0.74\textwidth]{cross_precision}
   \caption{Precision per training and test generator, with 10~additional tokens.}
   \label{fig:precision}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{cross_f1}
+  \includegraphics[width=0.74\textwidth]{cross_f1}
   \caption{F1-score per training and test generator, with 10~additional tokens.}
   \label{fig:f1}
 \end{figure}
@@ -279,11 +279,12 @@ rests on a handful of predictions and is not informative. \Cref{fig:f1} summariz
 encoder-decoder model, and \cref{fig:cross-resnet} to a ResNet-50~\cite{he2016resnet}, a CNN with
 50~layers, as published by the authors of GenImage~\cite{zhu2023genimage}. The published results are
 remarkable, with about \qty{99}{\percent} along the diagonal. Our model comes close, with
-\qty{89.1}{\percent} to \qty{99.5}{\percent}, despite a much smaller training set.
+\qty{89.1}{\percent} to \qty{99.5}{\percent}, despite a much smaller training set. The
+comparison is only indicative, since the ResNet-50 was trained and tested on the full GenImage.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{cross_accuracy}
+  \includegraphics[width=0.74\textwidth]{cross_accuracy}
   \caption{Accuracy of our model per training and test generator, averaged over 0, 10, 30 and
     50~additional tokens.}
   \label{fig:cross-accuracy}
@@ -291,7 +292,7 @@ remarkable, with about \qty{99}{\percent} along the diagonal. Our model comes cl
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{cross_resnet50}
+  \includegraphics[width=0.74\textwidth]{cross_resnet50}
   \caption{Accuracy of a ResNet-50 per training and test generator. Values
     from~\cite{zhu2023genimage}.}
   \label{fig:cross-resnet}
@@ -309,7 +310,7 @@ since VQDM transfers to BigGAN (\qty{91.1}{\percent}) much better than BigGAN to
 \label{sec:degradation}
 
 We now test the model on images perturbed by Gaussian noise or by JPEG compression. The training
-images are left intact. \Cref{tab:degradation-setup} gives the hyperparameters, and
+images are left intact. Both perturbations are applied to the resized image, before the normalization. \Cref{tab:degradation-setup} gives the hyperparameters, and
 \cref{fig:degradation} the accuracy of models trained and tested on Midjourney and on Wukong.
 
 \begin{table}[htbp]
@@ -375,11 +376,11 @@ every image as real, which corresponds to $p=0$.
   \centering
   \begin{subfigure}{0.48\textwidth}
     \includegraphics[width=\textwidth]{degradation_mild}
-    \caption{Moderate degradation}
+    \caption{$\sigma=0.2$ and JPEG quality 70}
   \end{subfigure}\hfill
   \begin{subfigure}{0.48\textwidth}
     \includegraphics[width=\textwidth]{degradation_strong}
-    \caption{Strongest degradation}
+    \caption{$\sigma=1$ and JPEG quality 1}
   \end{subfigure}
   \caption{Image from Tiny-GenImage~\cite{yang2024tiny}, with Gaussian noise (top right) and JPEG
     compression (bottom right) next to the original.}
@@ -390,5 +391,5 @@ The decrease with~$\sigma$ is not systematic, however. In a later run on BigGAN 
 6~LLaMA layers, 6~additional tokens, a batch size of~16 and 80~epochs, the accuracy was only
 \qty{50.3}{\percent} and \qty{54.3}{\percent} for $\sigma=0.01$, then peaked at \qty{87.7}{\percent}
 and \qty{88.9}{\percent} for $\sigma=0.3$, before returning to \qty{50}{\percent} for $\sigma=1$. We
-have no explanation for this behaviour. It shows that a model can fail under very weak noise and that
+have no explanation for this behavior. It shows that a model can fail under very weak noise and that
 its response to noise depends on the training.

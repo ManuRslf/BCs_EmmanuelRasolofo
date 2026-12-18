@@ -5,27 +5,36 @@ We train the model on images from seven generators: BigGAN, VQDM, Stable Diffusi
 (\code{sdv5}, written SD~v1.5 below), Wukong, ADM, GLIDE and Midjourney. The images come from
 GenImage~\cite{zhu2023genimage}, through the reduced version Tiny-GenImage~\cite{yang2024tiny}. For
 each generator, the training set holds \num{4000} images, \num{2000} generated and \num{2000} real,
-and the test set holds \num{1000} images, 500 generated and 500 real. \Cref{fig:samples} shows a few
+and the test set holds \num{1000} images, 500 generated and 500 real. The real images come from
+ImageNet. \Cref{fig:samples} shows a few
 samples.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.85\textwidth]{dataset_samples}
-  \caption{Generated images from Tiny-GenImage, one generator per row.}
+  \begin{tikzpicture}
+    \node[inner sep=0pt] (grid) {\includegraphics[width=0.95\textwidth]{dataset_grid}};
+    \foreach \name [count=\i] in {BigGAN,VQDM,SD v1.5,Wukong,ADM,GLIDE,Midjourney}
+      \node[above,font=\footnotesize,text height=1.5ex,text depth=0.5ex]
+        at ($(grid.north west)!{(\i-0.5)/7}!(grid.north east)$) {\name};
+  \end{tikzpicture}
+  \caption{Generated images from Tiny-GenImage, one generator per column.}
   \label{fig:samples}
 \end{figure}
 
-\noindent The data are organized as follows:
-\begin{itemize}
-  \item \code{DATA/}
-  \begin{itemize}
-    \item \code{tinygenimage/} contains the seven datasets 
-      \path{imagenet_ai_0419_biggan}, \path{imagenet_ai_0419_vqdm}, \path{imagenet_ai_0424_sdv5},
-      \path{imagenet_ai_0424_wukong}, \path{imagenet_ai_0508_adm}, \path{imagenet_glide} and
-      \path{imagenet_midjourney};
-    \item \code{tinygenimage\_merged/} contains the seven datasets merged into one.
-  \end{itemize}
-\end{itemize}
+\Needspace*{13\baselineskip}
+The data are organized as follows:
+\begin{lstlisting}[language={}]
+DATA/
+  tinygenimage/                  one folder per generator
+    imagenet_ai_0419_biggan/
+    imagenet_ai_0419_vqdm/
+    imagenet_ai_0424_sdv5/
+    imagenet_ai_0424_wukong/
+    imagenet_ai_0508_adm/
+    imagenet_glide/
+    imagenet_midjourney/
+  tinygenimage_merged/           the seven datasets merged into one
+\end{lstlisting}
 
 The script \code{download\_dataset.py} downloads these folders and arranges them in this layout. The
 test set is the validation split of Tiny-GenImage, renamed. We held out no additional validation set,

@@ -5,8 +5,8 @@
 \label{sec:tsne}
 
 t-SNE~\cite{vandermaaten2008tsne,wikipedia2022tsne} is a dimension-reduction method. It projects data
-from a high-dimensional space into a low-dimensional one while preserving the similarities between
-points. It first turns the Euclidean distances between the $n$ input points $x_i$ into conditional
+from a high-dimensional space into a low-dimensional one while preserving, as well as possible, the similarities
+between points. It first turns the Euclidean distances between the $n$ input points $x_i$ into conditional
 probabilities that express their similarity, then symmetrizes them:
 \begin{equation}
   p_{j|i}=\frac{\exp\!\left(-\lVert x_i-x_j\rVert^2/2\sigma_i^2\right)}
@@ -35,7 +35,7 @@ the two distributions,
   \centering
   \includegraphics[width=0.75\textwidth]{tsne_illustration}
   \caption{Similarities between points in the original space. Reproduced
-    from~\cite{tsne2025illustration}.}
+    from~\cite{dobilas2021tsne}.}
   \label{fig:tsne-principle}
 \end{figure}
 
@@ -44,12 +44,12 @@ Our goal is to observe how the last token evolves:
   \input{diagrams/last_token}
 \end{center}
 In the figures below, each point is the last token of one image, of dimension~384, reduced to two
-dimensions.
+dimensions with a perplexity of~30. The colors show the true classes.
 
 We train the model on Midjourney with DINOv2 small, 12~LLaMA layers and 5~additional tokens. Before
 training, the weights of the decoder and the additional tokens are random, and the two classes are
-mixed (\cref{fig:tsne-before}). As training proceeds, the images that the model perceives as generated
-move away from the others, and the separation is already clear after a few epochs
+mixed (\cref{fig:tsne-before}). As training proceeds, the generated images move away from
+the real ones, and the separation is already clear after a few epochs
 (\cref{fig:tsne-training}). \Cref{fig:tsne-before} shows the test images, whereas
 \cref{fig:tsne-training} comes from another run and shows the training images. The latter thus
 describes how the model fits its training data, not how it generalizes.

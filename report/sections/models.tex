@@ -79,7 +79,7 @@ deviation:
   \label{eq:layernorm}
 \end{equation}
 where the small scalar~$\epsilon$ avoids a division by zero, the learned vector~$\gamma$ restores a
-suitable variance, and the learned vector~$\beta$ shifts the distribution towards another mean.
+suitable variance, and the learned vector~$\beta$ shifts the distribution toward another mean.
 
 \paragraph{RMSNorm.}
 RMSNorm divides the vector by its root mean square. Up to the learned scaling, this keeps the
@@ -115,7 +115,7 @@ transforms.Compose([
 \end{lstlisting}
 
 An RGB image becomes a tensor of shape $(3,224,224)$, where 3 is the number of channels. The
-values are converted to floating point, centred around zero and scaled. The listing uses the
+values are converted to floating point, centered around zero and scaled. The listing uses the
 ImageNet means and standard deviations, as do the experiments on the learning rate
 (\cref{fig:lr}), on the number of layers (\cref{fig:layers}) and on image degradation
 (\cref{fig:degradation}). The other experiments, which were run earlier, use a mean and a standard
@@ -160,7 +160,6 @@ parameters.
   \label{fig:dinov2}
 \end{figure}
 
-\FloatBarrier
 \subsection{Decoder: LLaMA}
 \label{sec:llama}
 
@@ -169,15 +168,16 @@ pretrained version: its weights are learned during training. \Cref{fig:llama} sh
 architecture. The model receives the tokens produced by DINOv2, followed by additional tokens that
 are learned. These intermediate tokens give the model room for a longer and deeper reflection, whose
 conclusion is read from the last token. That token is then used for the classification. Since the
-task is a classification and no text is generated, the language-modelling head, which predicts the
+task is a classification and no text is generated, the language-modeling head, which predicts the
 next word, is removed.
 
-LLaMA has several hyperparameters, and we only vary two of them: the number of hidden layers
+LLaMA has several hyperparameters, and we only set two of them: the number of hidden layers
 (\code{num\_hidden\_layers}) and their size (\code{hidden\_size}). The others keep the default values
 of \code{LlamaConfig}, in particular 32~attention heads and a feed-forward width of \num{11008}. When
 the tokens of DINOv2 do not have the dimension expected by LLaMA, a linear layer maps one to the
 other (\cref{fig:adapter}). This layer makes the model more complex and can slow down its
-convergence, so the number of epochs must be chosen with care.
+convergence, so the number of epochs must be chosen with care. In all the experiments of this report,
+the two dimensions are equal and the layer is not used.
 
 \begin{figure}[htbp]
   \centering

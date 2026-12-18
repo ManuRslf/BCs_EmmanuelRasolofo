@@ -30,3 +30,11 @@ example~\cite{pei2024deepfake}. Generative models also have legitimate uses. Gra
 instance, rely on them to improve the rendering of video games or to synthesize realistic textures.
 In this project, we aim to build a model that can \enquote{reason} about an image in order to
 determine whether it was created by an AI or is authentic.
+
+We study four questions. Do the additional tokens improve the classification
+(\cref{sec:tokens})? How does the depth of the decoder affect it (\cref{sec:layers})? Can a model
+trained on one generator detect the images of another (\cref{sec:generalization})? How does it react
+to noise and compression (\cref{sec:degradation})? Before these experiments,
+\cref{sec:related-work,sec:dataset,sec:models,sec:method} present the related work, the dataset, the
+pretrained models and our method. \Cref{sec:dimension-reduction} then looks at how the last token
+evolves during training.

@@ -1,6 +1,8 @@
 % LLaMA decoder on the tokens of a 70 x 70 image
 \begin{tikzpicture}[node distance=4.5mm]
-  \foreach \x in {-1.8,-1.2,...,1.8} \node[token] at (\x,-0.85) {};
+  \node[token,fill=red!25] at (-1.8,-0.85) {};
+  \foreach \x in {-1.2,-0.6,0,0.6} \node[token] at (\x,-0.85) {};
+  \foreach \x in {1.2,1.8} \node[token,fill=orange!50] at (\x,-0.85) {};
   \node[block] (n1) at (0,-2.0) {RMSNorm};
   \node[block,below=of n1] (att) {masked self-attention\\(rotary positions)};
   \node[sum,below=of att] (s1) {$+$};
@@ -16,12 +18,14 @@
   \node[font=\small] at (-1.75,-7.8) {$N\times$};
   \node[block] (n3) at (0,-8.85) {RMSNorm};
   \draw[flow] (s2) -- (n3);
-  \foreach \x in {-1.8,-1.2,...,1.8} \node[token] at (\x,-9.95) {};
-  \node[token,fill=orange!50] at (1.8,-9.95) {};
+  \node[token,fill=red!25] at (-1.8,-9.95) {};
+  \foreach \x in {-1.2,-0.6,0,0.6} \node[token] at (\x,-9.95) {};
+  \foreach \x in {1.2,1.8} \node[token,fill=orange!50] at (\x,-9.95) {};
+  \draw[very thick] (1.5,-10.15) rectangle (2.1,-9.75);
   \draw[flow] (n3) -- (0,-9.75);
-  \node[shape label,right] at (2.9,-0.85) {$(n, 25+1, 768)$};
-  \node[shape label,right] at (2.9,-9.95) {$(n, 25+1, 768)$};
-  \node[note,left] at (-2.5,-1.1) {\textbf{Tokens.} They come from DINOv2 and carry the information from which the class is deduced.};
+  \node[shape label,right] at (2.9,-0.85) {$(n, 25+1+K, 768)$};
+  \node[shape label,right] at (2.9,-9.95) {$(n, 25+1+K, 768)$};
+  \node[note,left] at (-2.5,-1.1) {\textbf{Tokens.} The output of DINOv2, with the [CLS] token in red, is followed by the $K$ learned tokens, in orange.};
   \node[note,left] at (-2.5,-4.6) {\textbf{Decoder layer.} The token at position $i$ gathers information from positions $0,\dots,i$ only.};
-  \node[note,left] at (-2.5,-9.6) {\textbf{Output.} The last token (orange) has seen all the others and is sent to the classification layer.};
+  \node[note,left] at (-2.5,-9.6) {\textbf{Output.} The last token (framed) has seen all the others and is sent to the classification layer.};
 \end{tikzpicture}
