@@ -7,7 +7,8 @@ wandb/
 *.pth
 *.safetensors
 
-# logs and generated plots
+# old logs and generated plots, kept locally only
+archive/
 oldlogs/
 slurm-*.out
 PLOTS/
